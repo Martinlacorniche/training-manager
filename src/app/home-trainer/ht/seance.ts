@@ -174,6 +174,21 @@ function etapeCourte(e: Etape): string {
   return [e.lap ? "lap" : "", dureeCourte(e.s), c, e.cadence ? `@${e.cadence}` : ""].filter(Boolean).join(" ");
 }
 
+// La séance en mots, pour la description Strava d'une sortie sans consignes écrites
+// (séance du catalogue, faite « à la main ») : une ligne par partie (25/11/2026).
+const minutesLisibles = (s: number) => s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`;
+function etapeLisible(e: Etape): string {
+  const c = e.rampe ? `de ${e.rampe.de} à ${e.rampe.a} W`
+    : e.cible.type === "w" ? (e.cible.min === e.cible.max ? `${e.cible.min} W` : `${e.cible.min}-${e.cible.max} W`)
+    : e.cible.type === "bpm" ? `cœur ${e.cible.min === e.cible.max ? e.cible.min : `${e.cible.min}-${e.cible.max}`} bpm` : "libre";
+  return `${minutesLisibles(e.s)} ${c}${e.cadence ? ` à ${e.cadence} tr/min` : ""}`;
+}
+export function versTexteLisible(blocs: Bloc[]): string {
+  return blocs.map((b) => b.fois > 1
+    ? `${b.fois} × (${b.etapes.map(etapeLisible).join(" + ")})`
+    : b.etapes.map(etapeLisible).join("\n")).join("\n");
+}
+
 export function versCourt(blocs: Bloc[]): string {
   return blocs.map((b) => b.fois > 1
     ? `${b.fois}x(${b.etapes.map(etapeCourte).join(" / ")})${b.sansFin ? "!" : ""}`

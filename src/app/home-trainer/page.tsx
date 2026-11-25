@@ -24,7 +24,7 @@ import {
   mdiGamepadVariantOutline, mdiAccountOutline, mdiKeyboardOutline, mdiTuneVertical,
 } from "@mdi/js";
 import { supabase } from "@/lib/supabaseClient";
-import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, dureeTotale, type Bloc, type Etape } from "./ht/seance";
+import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
 import { Moteur, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
@@ -484,7 +484,7 @@ function HomeTrainer() {
       setEnvoi({ etat: "en_cours", texte: "J'envoie sur Strava…" });
       const fit = fichierFit(m.points, m.tours, m.rr);
       const bravo = bravoPour(m, nouveauRecord);
-      const { data: r, error } = await supabase.functions.invoke("ht-envoi", { body: { fit: versBase64(fit), flux: fluxDesPoints(m.points, m.tours), session_id: sessionId, compliment: bravo } });
+      const { data: r, error } = await supabase.functions.invoke("ht-envoi", { body: { fit: versBase64(fit), flux: fluxDesPoints(m.points, m.tours), session_id: sessionId, compliment: bravo, consignes: choix.blocs.length ? versTexteLisible(choix.blocs) : null } });
       if (error) throw new Error(error.message);
       if (r?.status === "not_connected") { if (copie) await retirerCopie(copie); setEnvoi({ etat: "ok", texte: "Séance enregistrée : ton coach la voit." }); return; }
       if (r?.error) throw new Error(r.error);

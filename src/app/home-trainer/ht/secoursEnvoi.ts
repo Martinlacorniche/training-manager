@@ -5,7 +5,7 @@
 import { supabase } from "@/lib/supabaseClient";
 import { fichierFit } from "./fit";
 import { fluxDesPoints } from "./flux";
-import { versIcu } from "./seance";
+import { versIcu, versTexteLisible } from "./seance";
 import {
   CLE_BROUILLON, CLE_ENVOIS, ajouter, bloquees, aRenvoyer, lire, modifier, noterEssai, nettoyer, remettreEssais, retirer, serialiser,
   type Sortie,
@@ -58,7 +58,7 @@ export async function envoyerCopie(s: Sortie): Promise<boolean> {
       await majCopie(s.id, { sessionId });   // un nouvel essai ne recrée pas la séance
     }
     const { data: r, error } = await supabase.functions.invoke("ht-envoi", {
-      body: { fit: versBase64(fichierFit(s.points, s.tours, s.rr)), flux: s.flux ?? fluxDesPoints(s.points, s.tours), session_id: sessionId, compliment: s.compliment },
+      body: { fit: versBase64(fichierFit(s.points, s.tours, s.rr)), flux: s.flux ?? fluxDesPoints(s.points, s.tours), session_id: sessionId, compliment: s.compliment, consignes: s.blocs.length ? versTexteLisible(s.blocs) : null },
     });
     if (error) throw new Error(error.message);
     if (r?.status !== "not_connected" && r?.error) throw new Error(r.error);

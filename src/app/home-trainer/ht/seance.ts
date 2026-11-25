@@ -176,7 +176,7 @@ function etapeCourte(e: Etape): string {
 
 // La séance en mots, pour la description Strava d'une sortie sans consignes écrites
 // (séance du catalogue, faite « à la main ») : une ligne par partie (25/11/2026).
-const minutesLisibles = (s: number) => s >= 60 ? `${Math.round(s / 60)} min` : `${s} s`;
+const minutesLisibles = (s: number) => s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${String(s % 60).padStart(2, "0")}` : `${s / 60} min`;
 function etapeLisible(e: Etape): string {
   const c = e.rampe ? `de ${e.rampe.de} à ${e.rampe.a} W`
     : e.cible.type === "w" ? (e.cible.min === e.cible.max ? `${e.cible.min} W` : `${e.cible.min}-${e.cible.max} W`)

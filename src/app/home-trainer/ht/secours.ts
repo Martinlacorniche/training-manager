@@ -22,6 +22,7 @@ export type Sortie = {
   flux?: unknown;                    // gardé même quand les points sont allégés
   compliment: string; rpe: number | null; essais: number;
   maj?: number;                      // brouillon : dernière écriture
+  gardee?: boolean;                  // la sortie est déjà dans notre base (ht-garder) : il ne reste que Strava / intervals.icu
 };
 
 export const nouvelId = (now: number) => `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -52,6 +53,15 @@ export const remettreEssais = (l: Sortie[], userId: string) => l.map((s) => (s.u
 /** Le brouillon vaut d'être proposé : même personne, moins de 24 h, au moins 30 s. */
 export const brouillonUtilisable = (b: Sortie | null, userId: string, now: number) =>
   !!b && b.userId === userId && b.points.length >= MIN_POINTS && now - (b.maj ?? b.cree_le) <= BROUILLON_MAX_MS;
+
+/** ht-garder a répondu : la sortie est en base. La copie ne garde que ce qui reste à envoyer (le .fit) : plus de flux. */
+export const apresGarde = (s: Sortie): Sortie => ({ ...s, gardee: true, flux: undefined });
+/** Le flux à joindre à ht-envoi : rien si la sortie est déjà gardée (corps plus léger), sinon le filet. */
+export const fluxPourEnvoi = (s: Sortie, calcule: unknown) => (s.gardee ? undefined : s.flux ?? calcule);
+/** Des courbes d'une autre source (Strava, icu, montre) sont arrivées : la copie n'a plus lieu d'être. Les nôtres (« ht ») ne comptent pas. */
+export const sortieDejaArrivee = (source: string | null | undefined) => !!source && source !== "ht";
+/** ht-garder / ht-envoi répondent sans erreur (« ignoree » compris : la règle anti-doublon a décidé). */
+export const gardeReussie = (erreur: unknown, reponse: { error?: string; status?: string } | null | undefined) => !erreur && !reponse?.error;
 
 /** Allège une copie : plus de points, on garde le flux (petit). */
 export const allegee = (s: Sortie): Sortie => ({ ...s, points: [], rr: [] });

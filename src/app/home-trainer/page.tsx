@@ -30,7 +30,7 @@ import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
 import { fluxDesPoints } from "./ht/flux";
 import { brouillonUtilisable, libelleSortie, nouvelId, type Sortie } from "./ht/secours";
-import { copier, ecrireBrouillon, effacerBrouillon, lireBrouillon, majCopie, reessayer, renvoyerEnAttente, retirerCopie } from "./ht/secoursEnvoi";
+import { copier, ecrireBrouillon, effacerBrouillon, garderLaSortie, lireBrouillon, majCopie, reessayer, renvoyerEnAttente, retirerCopie } from "./ht/secoursEnvoi";
 import { ecart, zoneCoeur, zoneEtape, ZONE_PAUSE } from "./ht/zones";
 import { Capteur, Simulateur, bluetoothDispo, messageConnexion, type EtatCapteur, type Source } from "./capteurs";
 import { Editeur } from "./Editeur";
@@ -142,6 +142,20 @@ function HomeTrainer() {
   // Étalonnage du home-trainer (spin down FTMS)
   const [etal, setEtal] = useState<null | { etape: "intro" | "attente" | "vitesse" | "stop" | "ok" | "erreur" | "non"; haute?: number }>(null);
   const [vitesseEtal, setVitesseEtal] = useState<number | null>(null);
+  // Étalonner EN PLEINE SÉANCE, depuis la pause (30/11/2026) : la séance reste en pause manuelle
+  // (ni chrono ni points enregistrés), on y revient avec le résultat ; la reprise reste un geste.
+  const [etalDepuisPause, setEtalDepuisPause] = useState(false);
+  const etalActif = useRef(false);
+  const [etalMsg, setEtalMsg] = useState<string | null>(null);
+  useEffect(() => { etalActif.current = !!etal && ["attente", "vitesse", "stop"].includes(etal.etape); }, [etal]);
+  const fermerEtal = () => {
+    if (etal && ["vitesse", "stop"].includes(etal.etape)) cap.current.ht?.etalonner(true).catch(() => {});
+    setEtal(null);
+    if (etalDepuisPause) {
+      setEtalDepuisPause(false);
+      setEtalMsg(etal?.etape === "ok" ? "Étalonné ✓ : touche lecture pour reprendre" : etal?.etape === "erreur" ? "Raté, réessaie" : null);
+    }
+  };
   const derniereVitesse = useRef<number | null>(null);
   const [seances, setSeances] = useState<SeanceDb[]>([]);
   const [favoris, setFavoris] = useState<{ id: string; nom: string; texte: string }[]>([]);
@@ -187,6 +201,7 @@ function HomeTrainer() {
   const [rpe, setRpe] = useState<number | null>(null);   // pas de valeur d'avance : elle fausserait la donnée
   const [aideRpe, setAideRpe] = useState(false);
   const [envoi, setEnvoi] = useState<{ etat: "rien" | "en_cours" | "ok" | "erreur"; texte?: string }>({ etat: "rien" });
+  const [stravaTxt, setStravaTxt] = useState<string | null>(null);   // l'envoi vers Strava, en arrière-plan, une fois la séance gardée
   const [favoriNom, setFavoriNom] = useState("");
   const [favoriOk, setFavoriOk] = useState(false);
 
@@ -265,6 +280,14 @@ function HomeTrainer() {
     const h = setInterval(() => setVitesseEtal(derniereVitesse.current), 500);
     return () => clearInterval(h);
   }, [etal]);
+  const etalonnerEnPause = () => {
+    const m = moteur.current;
+    if (!m || !etatRef.current || etatRef.current.pause === "non") return;
+    if (etatRef.current.pause === "auto") { m.basculerPause(); m.basculerPause(); }   // pause manuelle : repédaler ne la lève pas
+    setEtalDepuisPause(true);
+    setEtalMsg(null);
+    setEtal({ etape: "intro" });
+  };
   const lancerEtalonnage = async () => {
     setEtal({ etape: "attente" });
     try { await cap.current.ht?.etalonner(); } catch { setEtal({ etape: "erreur" }); }
@@ -299,7 +322,7 @@ function HomeTrainer() {
     setBilanCol(null); setClassement(null); setNouveauRecord(false); setRpe(null); setAideRpe(false);
     copieId.current = null;
     setPhase("rouler");
-    setEnvoi({ etat: "rien" }); setFavoriOk(false); setFavoriNom("");
+    setEnvoi({ etat: "rien" }); setStravaTxt(null); setFavoriOk(false); setFavoriNom("");
     if (simu) { sim.current = new Simulateur(ecoute); sim.current.demarrer(); }
     try { verrou.current = await (navigator as any).wakeLock?.request("screen"); } catch { /* pas grave */ } // eslint-disable-line @typescript-eslint/no-explicit-any
   };
@@ -307,6 +330,7 @@ function HomeTrainer() {
   // Course en direct : au départ commun, la montée s'ouvre et démarre toute seule (pas d'attente du premier coup de pédale).
   const etatRef = useRef<Etat | null>(null);
   useEffect(() => { etatRef.current = etat; }, [etat]);
+  useEffect(() => { if (etat?.pause === "non") setEtalMsg(null); }, [etat?.pause]);
   const salon = useSalon(supabase, moi ? { id: moi, prenom: prenomMoi || "Moi" } : null, (colId) => {
     const col = COLS.find((x) => x.id === colId);
     if (!col) return;
@@ -375,7 +399,7 @@ function HomeTrainer() {
       const e = m.tic(Date.now());
       if (image++ % 2 === 0 || e.fini) setEtat(e);
       if (simu) sim.current?.consigne(e.consigne);
-      else cap.current.ht?.consigne(e.consigne);
+      else if (!etalActif.current) cap.current.ht?.consigne(e.consigne);   // pas de consigne pendant l'étalonnage : elle l'interromprait
       if (e.fini) setPhase("fin");
     }, 250);
     const quitter = (ev: BeforeUnloadEvent) => { ev.preventDefault(); };
@@ -481,19 +505,34 @@ function HomeTrainer() {
         setChoix({ ...choix, sessionId });
         if (copie) majCopie(copie, { sessionId }).catch(() => {});
       }
-      setEnvoi({ etat: "en_cours", texte: "J'envoie sur Strava…" });
-      const fit = fichierFit(m.points, m.tours, m.rr);
+      // 1) La garder chez nous TOUT DE SUITE (ht-garder, léger, sans Strava) : l'analyse est là.
+      const flux = fluxDesPoints(m.points, m.tours);
+      const gardee = await garderLaSortie(sessionId!, flux);
+      if (gardee) {
+        if (copie) majCopie(copie, { gardee: true, flux: undefined }).catch(() => {});
+        setEnvoi({ etat: "ok", texte: "Séance enregistrée : ton coach la voit." });
+        setStravaTxt("J'envoie sur Strava…");
+      } else setEnvoi({ etat: "en_cours", texte: "J'envoie sur Strava…" });
+      // 2) Ensuite le .fit vers Strava / intervals.icu. Un échec n'efface rien : la copie de secours le renverra.
       const bravo = bravoPour(m, nouveauRecord);
-      const { data: r, error } = await supabase.functions.invoke("ht-envoi", { body: { fit: versBase64(fit), flux: fluxDesPoints(m.points, m.tours), session_id: sessionId, compliment: bravo, consignes: choix.blocs.length ? versTexteLisible(choix.blocs) : null } });
-      if (error) throw new Error(error.message);
-      if (r?.status === "not_connected") { if (copie) await retirerCopie(copie); setEnvoi({ etat: "ok", texte: "Séance enregistrée : ton coach la voit." }); return; }
-      if (r?.error) throw new Error(r.error);
-      if (copie) await retirerCopie(copie);   // ht-envoi a répondu : la copie de secours n'a plus lieu d'être
-      if (r?.status === "en_cours") { setEnvoi({ etat: "ok", texte: "Séance enregistrée, Strava finit de traiter le fichier : elle arrivera dans quelques minutes." }); return; }
-      if (r?.activity_id) {
-        await supabase.functions.invoke("strava-force-sync", { body: { action: "attach", user_id: moi, target_type: "session", target_id: sessionId, activity_id: r.activity_id } });
+      try {
+        const fit = fichierFit(m.points, m.tours, m.rr);
+        const { data: r, error } = await supabase.functions.invoke("ht-envoi", { body: { fit: versBase64(fit), flux: gardee ? undefined : flux, session_id: sessionId, compliment: bravo, consignes: choix.blocs.length ? versTexteLisible(choix.blocs) : null } });
+        if (error) throw new Error(error.message);
+        if (r?.status !== "not_connected" && r?.error) throw new Error(r.error);
+        if (copie) await retirerCopie(copie);   // ht-envoi a répondu : la copie de secours n'a plus lieu d'être
+        if (r?.status === "not_connected") { setEnvoi({ etat: "ok", texte: "Séance enregistrée : ton coach la voit." }); setStravaTxt(null); return; }
+        if (r?.status === "en_cours") { setEnvoi({ etat: "ok", texte: "Séance enregistrée, Strava finit de traiter le fichier : elle arrivera dans quelques minutes." }); setStravaTxt(null); return; }
+        if (r?.activity_id) {
+          await supabase.functions.invoke("strava-force-sync", { body: { action: "attach", user_id: moi, target_type: "session", target_id: sessionId, activity_id: r.activity_id } });
+        }
+        setEnvoi({ etat: "ok", texte: r?.status === "doublon" ? "Séance enregistrée (elle était déjà sur Strava)." : "Séance enregistrée et envoyée sur Strava 🎉" });
+        setStravaTxt(null);
+      } catch (e) {
+        if (!gardee) throw e;   // rien n'a pu être gardé : vraie erreur, « Réessayer »
+        setEnvoi({ etat: "ok", texte: "Séance enregistrée : ton coach la voit." });
+        setStravaTxt("Strava : on réessaie plus tard.");
       }
-      setEnvoi({ etat: "ok", texte: r?.status === "doublon" ? "Séance enregistrée (elle était déjà sur Strava)." : "Séance enregistrée et envoyée sur Strava 🎉" });
     } catch (e) {
       setEnvoi({ etat: "erreur", texte: `Oups : ${(e as Error).message}` });
     }
@@ -664,7 +703,7 @@ function HomeTrainer() {
               {(etat.alerte || etat.pause !== "non") && (
                 <div className={`flex items-center justify-center gap-2 rounded-2xl px-4 py-3 font-extrabold ${etat.alerte ? "bg-amber-100 text-amber-800" : "bg-sky-100 text-sky-800"}`}>
                   <Icone d={etat.alerte ? mdiAlertCircle : mdiPauseCircle} taille={20} />
-                  {etat.alerte ?? (etat.pause === "auto" ? "En pause : repédale pour reprendre" : "Prêt ? Pédale pour démarrer")}
+                  {etat.alerte ?? (etalMsg && etat.pause !== "non" ? etalMsg : etat.pause === "auto" ? "En pause : repédale pour reprendre" : "Prêt ? Pédale pour démarrer")}
                 </div>
               )}
 
@@ -708,6 +747,7 @@ function HomeTrainer() {
               {etapes.length > 0 && <Carte className="!p-2.5"><Profil etapes={etapes} ftp={ftp} ecoule={position(etapes, etat)} hauteur={90} trace={m?.trace} /></Carte>}
               <div className="flex items-center justify-center gap-2.5 pt-1">
                 {etapes.length > 0 && <button type="button" onClick={() => moteur.current?.basculerErg()} className="rounded-full bg-white border border-[#eef2f7] px-4 py-2.5 text-sm font-extrabold text-slate-700 hover:bg-slate-50">{etat.erg ? "Passer en résistance" : "Repasser en ERG"}</button>}
+                {etat.pause !== "non" && !simu && !!capteurs.ht?.connecte && <button type="button" onClick={etalonnerEnPause} className="flex items-center gap-1.5 rounded-full bg-white border border-[#eef2f7] px-4 py-2.5 text-sm font-extrabold text-slate-700 hover:bg-slate-50"><Icone d={mdiTuneVertical} taille={16} /> Étalonner</button>}
                 <button type="button" onClick={async () => { if (await demander("Terminer la séance ?", "Terminer")) actions.terminer(); }} className="flex items-center gap-1.5 rounded-full bg-rose-50 px-4 py-2.5 text-sm font-black text-rose-600 hover:bg-rose-100"><Icone d={mdiFlagCheckered} taille={16} /> Terminer</button>
               </div>
               <p className="text-center text-xs text-slate-400 hidden md:block">Clavier : espace = pause · ← → = étapes · ↑ ↓ = plus ou moins dur</p>
@@ -818,6 +858,7 @@ function HomeTrainer() {
             </div>
           )}
 
+          {stravaTxt && <p className="text-center text-[13px] font-bold text-slate-500">{stravaTxt}</p>}
           {envoi.etat === "erreur" && rpe != null && <Bouton large onClick={() => enregistrer(rpe)} icone={mdiCloudUploadOutline} couleur="#fc4c02">Réessayer l&apos;envoi</Bouton>}
           {envoi.etat === "ok" && <Bouton large onClick={() => router.push("/athlete")} icone={mdiCalendarMonth}>Retour au planning</Bouton>}
           <button type="button" onClick={telecharger} className="w-full flex items-center justify-center gap-1.5 py-2 text-sm font-extrabold text-slate-500 hover:text-slate-800"><Icone d={mdiDownload} taille={17} /> Télécharger le fichier</button>
@@ -1073,10 +1114,19 @@ function HomeTrainer() {
       )}
       {etal && (
         <div className="fixed inset-0 z-50 grid place-items-center p-4">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => setEtal(null)} />
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={fermerEtal} />
           <div className="relative w-full max-w-md rounded-[26px] bg-white p-6 space-y-4 shadow-2xl">
             <div className="text-xl font-black text-slate-800">Étalonner le home-trainer</div>
-            {etal.etape === "intro" && (<>
+            {etal.etape === "intro" && etalDepuisPause && (<>
+              <div className="text-[15px] leading-relaxed text-slate-600 space-y-1.5">
+                <p>Ta séance reste en pause : rien n&apos;est enregistré pendant l&apos;étalonnage.</p>
+                <p>1. Clique « C&apos;est parti », accélère jusqu&apos;à la vitesse demandée.</p>
+                <p>2. Arrête de pédaler et laisse la roue s&apos;arrêter.</p>
+                <p>3. Tu reviens à la pause, puis tu reprends quand tu veux.</p>
+              </div>
+              <Bouton large icone={mdiPlay} onClick={lancerEtalonnage}>C&apos;est parti</Bouton>
+            </>)}
+            {etal.etape === "intro" && !etalDepuisPause && (<>
               <div className="text-[15px] leading-relaxed text-slate-600 space-y-1.5">
                 <p>Pour des watts justes. À faire une fois, puis quand tu déplaces le home-trainer.</p>
                 <p>1. Pédale <b className="text-slate-800">10 minutes</b> avant : le frein doit être chaud.</p>
@@ -1092,10 +1142,11 @@ function HomeTrainer() {
             </>)}
             {etal.etape === "stop" && <p className="text-center text-2xl font-black text-amber-700 py-3">Arrête de pédaler ✋<br /><span className="text-[15px] font-bold text-slate-500">Laisse la roue s&apos;arrêter toute seule.</span></p>}
             {etal.etape === "ok" && <p className="text-center text-2xl font-black text-emerald-600 py-3">Étalonné ✓<br /><span className="text-[15px] font-bold text-slate-500">Tes watts sont justes.</span></p>}
-            {etal.etape === "erreur" && <p className="text-[15px] font-bold text-rose-700">L&apos;étalonnage n&apos;a pas abouti. Réessaie en accélérant un peu plus avant d&apos;arrêter de pédaler.</p>}
+            {etal.etape === "erreur" && <p className="text-[15px] font-bold text-rose-700">{etalDepuisPause ? "Raté, réessaie. " : ""}L&apos;étalonnage n&apos;a pas abouti. Réessaie en accélérant un peu plus avant d&apos;arrêter de pédaler.</p>}
+            {etal.etape === "erreur" && etalDepuisPause && <Bouton large icone={mdiPlay} onClick={lancerEtalonnage}>Réessayer</Bouton>}
             {etal.etape === "non" && <p className="text-[15px] font-semibold text-slate-600 leading-relaxed">Ton home-trainer ne se laisse pas étalonner par une autre app. Fais-le dans l&apos;app <b className="text-slate-800">Tacx Training</b> (après 10 min d&apos;échauffement), puis ferme-la complètement et reviens ici.</p>}
-            <button type="button" onClick={() => { if (["vitesse", "stop"].includes(etal.etape)) cap.current.ht?.etalonner(true).catch(() => {}); setEtal(null); }} className="w-full py-2 text-sm font-extrabold text-slate-500 hover:text-slate-800">
-              {["ok", "erreur", "non"].includes(etal.etape) ? "Fermer" : "Annuler"}
+            <button type="button" onClick={fermerEtal} className="w-full py-2 text-sm font-extrabold text-slate-500 hover:text-slate-800">
+              {etalDepuisPause ? (["ok", "erreur", "non"].includes(etal.etape) ? "Retour à la pause" : "Annuler et revenir à la pause") : ["ok", "erreur", "non"].includes(etal.etape) ? "Fermer" : "Annuler"}
             </button>
           </div>
         </div>

@@ -7,7 +7,7 @@ import { fichierFit } from "./fit";
 import { fluxDesPoints } from "./flux";
 import { versIcu, versTexteLisible } from "./seance";
 import {
-  CLE_BROUILLON, CLE_ENVOIS, ajouter, bloquees, aRenvoyer, lire, modifier, noterEssai, nettoyer, remettreEssais, retirer, serialiser,
+  CLE_BROUILLON, CLE_ENVOIS, ajouter, apresGarde, bloquees, aRenvoyer, fluxPourEnvoi, gardeReussie, lire, sortieDejaArrivee, modifier, noterEssai, nettoyer, remettreEssais, retirer, serialiser,
   type Sortie,
 } from "./secours";
 
@@ -33,6 +33,14 @@ export const lireBrouillon = async (): Promise<Sortie | null> => {
   try { const s = JSON.parse(b); return s && Array.isArray(s.points) ? (s as Sortie) : null; } catch { return null; }
 };
 
+/** Garde la sortie dans notre base, tout de suite (fonction légère ht-garder, sans .fit). Vrai si le serveur a répondu sans erreur. */
+export async function garderLaSortie(sessionId: string, flux: unknown): Promise<boolean> {
+  try {
+    const { data, error } = await supabase.functions.invoke("ht-garder", { body: { session_id: sessionId, flux } });
+    return gardeReussie(error, data);
+  } catch { return false; }
+}
+
 const enCours = new Set<string>();
 let courant: Promise<number> | null = null;
 
@@ -43,9 +51,10 @@ export async function envoyerCopie(s: Sortie): Promise<boolean> {
   try {
     let sessionId = s.sessionId;
     if (sessionId) {
-      // Déjà des courbes : la sortie est arrivée, on ne l'envoie pas deux fois.
-      const { data: ex } = await supabase.from("session_streams").select("session_id").eq("session_id", sessionId).maybeSingle();
-      if (ex) { await retirerCopie(s.id); return true; }
+      // Des courbes d'une autre source (Strava, icu, montre) : la sortie est arrivée, on ne l'envoie pas deux fois.
+      // Nos propres courbes (« ht », gardées par ht-garder) ne comptent pas : Strava reste à envoyer.
+      const { data: ex } = await supabase.from("session_streams").select("source:streams->>source").eq("session_id", sessionId).maybeSingle();
+      if (ex && sortieDejaArrivee((ex as { source?: string }).source)) { await retirerCopie(s.id); return true; }
       await supabase.from("sessions").update({ status: "valide", rpe: s.rpe, ...(s.texteCourt && s.blocs.length ? { workout_text: versIcu(s.blocs), workout_target: "POWER" } : {}) }).eq("id", sessionId);
     } else {
       const { data, error } = await supabase.from("sessions").insert({
@@ -55,10 +64,16 @@ export async function envoyerCopie(s: Sortie): Promise<boolean> {
       }).select("id").single();
       if (error) throw new Error(error.message);
       sessionId = data.id as string;
+      s = { ...s, sessionId };
       await majCopie(s.id, { sessionId });   // un nouvel essai ne recrée pas la séance
     }
+    // D'abord la garder chez nous (léger, indépendant de Strava), puis seulement le .fit.
+    if (!s.gardee && (await garderLaSortie(sessionId, s.flux ?? fluxDesPoints(s.points, s.tours)))) {
+      s = apresGarde(s);
+      await majCopie(s.id, { gardee: true, flux: undefined });
+    }
     const { data: r, error } = await supabase.functions.invoke("ht-envoi", {
-      body: { fit: versBase64(fichierFit(s.points, s.tours, s.rr)), flux: s.flux ?? fluxDesPoints(s.points, s.tours), session_id: sessionId, compliment: s.compliment, consignes: s.blocs.length ? versTexteLisible(s.blocs) : null },
+      body: { fit: versBase64(fichierFit(s.points, s.tours, s.rr)), flux: fluxPourEnvoi(s, fluxDesPoints(s.points, s.tours)), session_id: sessionId, compliment: s.compliment, consignes: s.blocs.length ? versTexteLisible(s.blocs) : null },
     });
     if (error) throw new Error(error.message);
     if (r?.status !== "not_connected" && r?.error) throw new Error(r.error);

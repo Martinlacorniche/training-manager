@@ -44,18 +44,18 @@ function Frise({ parties }: { parties: PartieDessin[] }) {
         {parties.map((p, i) => {
           const large = p.repetitions === 1;
           const e0 = p.etapes[0];
-          const mot = large ? dureeMots(e0.secondes) : `${p.repetitions} fois ${effortMots(e0)}`;
-          const h = Math.round(HAUT * Math.max(...p.etapes.map((e) => HAUTEUR[e.niveau])));
+          const mot = p.palier ? (p.suite ? "…" : "") : large ? dureeMots(e0.secondes) : `${p.repetitions} fois ${effortMots(e0)}`;
+          const h = Math.round(HAUT * Math.max(...p.etapes.map((e) => e.hauteur ?? HAUTEUR[e.niveau])));
           return (
             <div key={i} className="flex min-w-0 flex-col justify-end" style={{ flexGrow: Math.max(total(p), 1), flexBasis: large ? 0 : 33 }}>
-              {(large ? total(p) >= 420 || e0.niveau !== "tranquille" : true) && (
+              {(p.palier ? !!p.suite : large ? total(p) >= 420 || e0.niveau !== "tranquille" : true) && (
                 <div className="mb-[5px] truncate text-center text-[11px] font-extrabold" style={{ color: COULEUR_MOT[e0.niveau] }}>{mot}</div>
               )}
               <div className="flex items-end gap-[3px]" style={{ height: h }}>
                 {Array.from({ length: p.repetitions }).flatMap((_, r) =>
                   p.etapes.map((e, k) => (
                     <div key={`${r}-${k}`} style={{ flexGrow: e.secondes, flexBasis: 0, minWidth: 0, borderRadius: ARRONDI, background: FOND[e.niveau],
-                      height: p.repetitions > 1 && k > 0 ? Math.round(HAUT * 0.2) : Math.round(HAUT * HAUTEUR[e.niveau]) }} />
+                      height: p.repetitions > 1 && k > 0 ? Math.round(HAUT * 0.2) : Math.round(HAUT * (e.hauteur ?? HAUTEUR[e.niveau])) }} />
                   )))}
               </div>
             </div>
@@ -68,7 +68,7 @@ function Frise({ parties }: { parties: PartieDessin[] }) {
 }
 
 export default function DessinSeance({ texte, workoutText, ftp }: { texte: string; workoutText: string | null | undefined; ftp?: number | null }) {
-  const parties = useMemo(() => lireDessin(workoutText), [workoutText]);
+  const parties = useMemo(() => lireDessin(workoutText, ftp), [workoutText, ftp]);
   const lignes = useMemo(() => legende(parties, ftp), [parties, ftp]);
   const [ouvert, setOuvert] = useState(false);
   if (parties.length < 2) return null;

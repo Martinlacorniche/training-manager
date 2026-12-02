@@ -16,6 +16,8 @@ export type EtapeDessin = {
   pct: [number, number] | null; // % de la puissance seuil (vélo), [bas, haut] ; une rampe ou une plage a deux bornes
   cadence: number | null;    // tours de pédale par minute si la ligne la donne
   niveau: Niveau;
+  watts: [number, number] | null; // watts absolus lus dans la ligne (« 60w », « ramp 30w-60w ») ; null sinon
+  hauteur: number | null;    // 0-1 : hauteur proportionnelle aux watts (escalier), null = hauteur du niveau
 };
 
 /** Une partie de la séance : une étape seule, ou une série répétée (plusieurs étapes). */
@@ -23,7 +25,11 @@ export type PartieDessin = {
   libelle: string;           // « Échauffement », « Retour au calme », « Effort »…
   repetitions: number;
   etapes: EtapeDessin[];
+  palier?: boolean;          // marche d'un escalier (test rampe) : étiquette en watts, pas de durée par marche
+  suite?: string;            // sur la dernière marche : « +20 W chaque minute »
 };
+
+const MARCHES_MAX = 12;      // un escalier plus long est coupé après autant de marches
 
 const DUREE = /^(?:(\d+)h)?(?:(\d+)m(?!tr))?(?:(\d+)s)?$/;
 const DISTANCE = /^(\d+(?:[.,]\d+)?)(mtr|km)$/;
@@ -51,6 +57,13 @@ export function lirePct(ligne: string): [number, number] | null {
   if (!m || /pace|hr|lthr|mhr/.test(l.slice(m.index, m.index + m[0].length + 6))) return null;
   return m[3] != null ? [Number(m[3]), Number(m[3])] : [Number(m[1]), Number(m[2])];
 }
+// Watts absolus de la ligne (« 60w », « ramp 30w-60w ») ; null s'il y a un « % » ou rien.
+export function lireWatts(ligne: string): [number, number] | null {
+  const l = ligne.toLowerCase();
+  if (l.includes("%")) return null;
+  const m = /(\d+(?:\.\d+)?)\s*w(?:atts?)?\b(?:\s*-\s*(\d+(?:\.\d+)?)\s*w(?:atts?)?\b)?/.exec(l);
+  return m ? [Number(m[1]), Number(m[2] ?? m[1])] : null;
+}
 const lireCadence = (ligne: string): number | null => { const m = /(\d{2,3})\s*rpm/i.exec(ligne); return m ? Number(m[1]) : null; };
 
 /** Watts (arrondis à 5 W) pour une étape, sans « % » ni « FTP » ; null sans FTP ou sans pourcentage. */
@@ -64,26 +77,26 @@ const niveauDe = (s: number): Niveau => (s < 78 ? "tranquille" : s < 92 ? "moyen
 
 type Brute = { section: string; fois: number; jeton: string; ligne: string };
 
-function etapeDe(b: Brute): Omit<EtapeDessin, "niveau"> | null {
+function etapeDe(b: Brute): Omit<EtapeDessin, "niveau" | "hauteur"> | null {
   const mots = b.ligne.replace(/^press\s+lap\s+/i, "").split(/\s+/);
   const jeton = (mots[0] ?? "").toLowerCase();
   const allureTxt = ALLURE.exec(b.ligne);
   const allure = allureTxt ? `${Number(allureTxt[1])}:${allureTxt[2]}/km` : null;
-  const pct = lirePct(b.ligne), cadence = lireCadence(b.ligne);
+  const pct = lirePct(b.ligne), cadence = lireCadence(b.ligne), watts = pct ? null : lireWatts(b.ligne);
   const d = DUREE.exec(jeton);
   if (d && (d[1] || d[2] || d[3])) {
-    return { secondes: Number(d[1] ?? 0) * 3600 + Number(d[2] ?? 0) * 60 + Number(d[3] ?? 0), dureeLue: true, metres: null, allure, pct, cadence };
+    return { secondes: Number(d[1] ?? 0) * 3600 + Number(d[2] ?? 0) * 60 + Number(d[3] ?? 0), dureeLue: true, metres: null, allure, pct, cadence, watts };
   }
   const k = DISTANCE.exec(jeton);
   if (k) {
     const km = Number(k[1].replace(",", ".")) / (k[2] === "mtr" ? 1000 : 1);
     const parKm = allure ? secondesAllure(allure)! : ALLURE_DEFAUT;
-    return { secondes: Math.max(1, Math.round(km * parKm)), dureeLue: false, metres: Math.round(km * 1000), allure, pct, cadence };
+    return { secondes: Math.max(1, Math.round(km * parKm)), dureeLue: false, metres: Math.round(km * 1000), allure, pct, cadence, watts };
   }
   return null;
 }
 
-export function lireDessin(texte: string | null | undefined): PartieDessin[] {
+export function lireDessin(texte: string | null | undefined, ftp?: number | null): PartieDessin[] {
   if (!texte || !texte.trim()) return [];
   // 1. Lignes → étapes brutes, regroupées par section (une ligne vide ferme la section).
   const sections: { titre: string; fois: number; lignes: Brute[] }[] = [];
@@ -137,11 +150,33 @@ export function lireDessin(texte: string | null | undefined): PartieDessin[] {
       });
     }
     const libelle = echauf ? "Échauffement" : calme ? "Retour au calme" : "Effort";
-    const etapes = lus.map((x, k) => ({ ...x.e!, niveau: niveaux[k] }));
-    if (serie) parties.push({ libelle, repetitions: s.fois, etapes });
+    let etapes: EtapeDessin[] = lus.map((x, k) => ({ ...x.e!, niveau: niveaux[k], hauteur: null }));
+    // Test en escalier (rampe) : watts qui montent de marche en marche, trop longs pour tout dessiner.
+    const escalier = !serie && !echauf && !calme && etapes.length > MARCHES_MAX + 2 && etapes.every((e) => e.watts && e.watts[0] === e.watts[1])
+      && etapes.every((e, k) => k === 0 || e.watts![0] > etapes[k - 1].watts![0]);
+    let suite: string | undefined;
+    if (escalier) {
+      const pas = etapes[1].watts![0] - etapes[0].watts![0], sec = etapes[0].secondes;
+      suite = `+${pas} W ${sec === 60 ? "chaque minute" : sec % 60 === 0 ? `toutes les ${sec / 60} min` : `toutes les ${sec} s`}`;
+      etapes = etapes.slice(0, MARCHES_MAX);
+    }
+    if (escalier) etapes.forEach((e, k) => parties.push({ libelle, repetitions: 1, etapes: [e], palier: true, ...(k === etapes.length - 1 ? { suite } : {}) }));
+    else if (serie) parties.push({ libelle, repetitions: s.fois, etapes });
     else etapes.forEach((e) => parties.push({ libelle, repetitions: 1, etapes: [e] }));
   }
-  return parties.length >= 2 ? parties : [];
+  if (parties.length < 2) return [];
+  // Watts absolus : hauteur proportionnelle aux watts ; avec la FTP, le niveau suit le pourcentage.
+  const avecW = parties.flatMap((p) => p.etapes).filter((e) => e.watts);
+  const maxW = Math.max(0, ...avecW.map((e) => Math.max(e.watts![0], e.watts![1])));
+  for (const e of avecW) {
+    const moy = (e.watts![0] + e.watts![1]) / 2;
+    e.hauteur = Math.round((0.12 + 0.88 * moy / maxW) * 100) / 100;
+    if (ftp && ftp > 0) {
+      e.pct = [Math.round(e.watts![0] / ftp * 100), Math.round(e.watts![1] / ftp * 100)];
+      if (e.niveau !== "tranquille" || e.hauteur < 0.5) e.niveau = niveauDe((e.pct[0] + e.pct[1]) / 2);
+    } else if (e.niveau !== "tranquille") e.niveau = e.hauteur < 0.5 ? "tranquille" : e.hauteur < 0.8 ? "moyen" : "vite";
+  }
+  return parties;
 };
 
 // ─── Mots simples ───
@@ -163,7 +198,29 @@ export type LigneLegende = { niveau: Niveau; texte: string; valeur: string | nul
 export function legende(parties: PartieDessin[], ftp?: number | null): LigneLegende[] {
   const W = (e: EtapeDessin) => wattsMots(e.pct, e.cadence, ftp);
   const out: LigneLegende[] = [];
+  const nW = (n: number) => `${Math.round(n)} W`;
+  const sansFtp = !ftp || ftp <= 0;
+  let escalierVu = false;
   for (const p of parties) {
+    if (p.palier) {
+      const marches = parties.filter((q) => q.palier);
+      if (!escalierVu) {
+        escalierVu = true;
+        const [a, z] = [marches[0].etapes[0].watts![0], marches[marches.length - 1].etapes[0].watts![1]];
+        out.push({ niveau: "moyen", texte: `Escalier : ${dureeMots(p.etapes[0].secondes)} par marche`, valeur: `${nW(a)} → ${nW(z)}`, petit: false });
+      }
+      if (p.suite) out.push({ niveau: "vite", texte: `… ${p.suite}, jusqu'à ce que tu ne suives plus`, valeur: null, petit: true });
+      continue;
+    }
+    if (p.repetitions === 1 && p.etapes[0].watts && sansFtp) {
+      const e = p.etapes[0], [a, b] = e.watts!;
+      const w = a === b ? nW(a) : `${nW(Math.min(a, b))} → ${nW(Math.max(a, b))}`;
+      const cad = e.cadence ? ` · ${e.cadence} tr/min` : "";
+      out.push(p.libelle === "Effort"
+        ? { niveau: e.niveau, texte: `${dureeMots(e.secondes)} à ${w}${cad}`, valeur: null, petit: false }
+        : { niveau: e.niveau, texte: p.libelle, valeur: `${dureeMots(e.secondes)} · ${w}${cad}`, petit: false });
+      continue;
+    }
     if (p.repetitions === 1) {
       const e = p.etapes[0];
       const nom = p.libelle === "Effort" ? `${e.metres != null ? effortMots(e) : "Effort"} ${NIVEAU_MOTS[e.niveau]}`.replace(/^Effort /, "Effort ") : p.libelle;

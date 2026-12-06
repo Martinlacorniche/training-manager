@@ -18,7 +18,7 @@ import dayjs from "dayjs";
 import "dayjs/locale/fr";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import {
-  mdiAlertCircle, mdiBike, mdiChevronDown, mdiChevronUp, mdiTarget, mdiBikeFast, mdiCalendarBlankOutline, mdiCalendarMonth, mdiChartLine, mdiCheckCircle, mdiCloudUploadOutline,
+  mdiAlertCircle, mdiBike, mdiChevronDown, mdiChevronUp, mdiBikeFast, mdiCalendarBlankOutline, mdiCalendarMonth, mdiChartLine, mdiCheckCircle, mdiCloudUploadOutline,
   mdiDownload, mdiFlagCheckered, mdiHeart, mdiHeartPulse, mdiLightningBolt, mdiMapMarkerDistance, mdiMinus, mdiPause, mdiPauseCircle,
   mdiPictureInPictureBottomRight, mdiPlay, mdiPlus, mdiSkipNext, mdiSkipPrevious, mdiStar,
   mdiStarOutline, mdiTimerOutline, mdiTrophyOutline, mdiFullscreen, mdiFullscreenExit, mdiScaleBathroom,
@@ -63,12 +63,6 @@ const CIEL_PRET = ["#2563eb", "#0ea5e9", "#38bdf8"], CIEL_ATTENTE = ["#475569", 
 // Où en est-on dans le dessin de la séance (les étapes « lap » peuvent déborder).
 const position = (etapes: Etape[], e: Etat) => etapes.slice(0, e.i).reduce((a, x) => a + x.s, 0) + Math.min(e.tEtape, e.etape?.s ?? 0);
 const cibleTexte = (e: Etape, ajust = 1) => e.cible.type === "w" ? `${Math.round(((e.cible.min + e.cible.max) / 2) * ajust)} W` : e.cible.type === "bpm" ? `${e.cible.min} bpm` : "libre";
-// La part du temps « dans le mille » (±4 %, au moins 5 W, des watts visés).
-function dansLeMille(points: { w: number | null; c: number | null }[]): number | null {
-  let n = 0, ok = 0;
-  for (const p of points) if (p.c && p.w != null) { n++; if (Math.abs(p.w - p.c) <= Math.max(5, p.c * 0.04)) ok++; }
-  return n >= 20 ? Math.round((ok / n) * 100) : null;
-}
 const colFini = (col: Col, points: { m: number }[]) => (points[points.length - 1]?.m ?? 0) >= col.km * 1000 - 5;
 
 function versBase64(o: Uint8Array) {
@@ -304,6 +298,7 @@ function HomeTrainer() {
     return () => { Object.values(ouverts).forEach((c) => c?.oublier(false)); };
   }, [simu, nouveauCapteur]);
 
+  const [feuilleAppareil, setFeuilleAppareil] = useState<Source | null>(null);
   const connecter = async (src: Source) => {
     setErreurBt(null);
     try {
@@ -633,8 +628,6 @@ function HomeTrainer() {
     const zc = zoneCoeur(etat.bpm, zonesFc);
     const avecEtapes = etapes.length > 0 && !!etat.etape;
     const perdus = (["ht", "cardio", "pedales"] as Source[]).filter((x) => !simu && capteurs[x] && !capteurs[x]!.connecte);
-    // « Dans le mille » : la part du temps à ±4 % (au moins 5 W) des watts visés, depuis le début.
-    const mille = dansLeMille(m?.points ?? []);
     const resteSeance = etat.dureeTotale ? Math.max(0, etat.dureeTotale - position(etapes, etat)) : null;
     const km = m?.points.length ? (m.points[m.points.length - 1].m / 1000).toFixed(1).replace(".", ",") : "0";
     const suite = etapes.slice(etat.i + 1, etat.i + 4);
@@ -764,7 +757,6 @@ function HomeTrainer() {
     const pts = moteur.current.points;
     const moy = (k: "w" | "bpm") => { const v = pts.map((p) => p[k]).filter((x): x is number => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : "—"; };
     const km = pts.length ? (pts[pts.length - 1].m / 1000).toFixed(1) : "0";
-    const mille = dansLeMille(pts);
     // Course à plusieurs : classement final (fantômes ou direct), en plus du classement de tous les temps.
     let lignesCourse: ReturnType<typeof classementFinal> | null = null;
     if (choix.col && bilanCol) {
@@ -785,7 +777,6 @@ function HomeTrainer() {
               {profil.poids && typeof moy("w") === "number" ? <Bulle icone={mdiScaleBathroom} texte={`${((moy("w") as number) / profil.poids).toFixed(1).replace(".", ",")} W/kg`} /> : null}
               <Bulle icone={mdiHeart} texte={`${moy("bpm")} bpm`} />
               <Bulle icone={mdiMapMarkerDistance} texte={`${km} km`} />
-              {mille != null && <Bulle icone={mdiTarget} texte={`${mille} % dans le mille`} fort />}
             </div>
           </Ciel>
           {choix.test === "rampe" && <CarteRampe points={pts} />}
@@ -886,7 +877,7 @@ function HomeTrainer() {
   const puce = (src: Source, nom: string, icone: string) => {
     const c = capteurs[src];
     return (
-      <button key={src} type="button" onClick={() => connecter(src)}
+      <button key={src} type="button" onClick={() => (c?.connecte ? setFeuilleAppareil(src) : connecter(src))}
         className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 text-[13px] font-black transition ${c?.connecte ? "bg-white text-slate-800" : "bg-white/20 text-white hover:bg-white/30"}`}>
         <Icone d={c?.connecte ? mdiCheckCircle : icone} taille={16} coul={c?.connecte ? "#059669" : "#fff"} />
         {c ? c.nom : nom}
@@ -907,6 +898,15 @@ function HomeTrainer() {
   return (
     <>
       {salon.phase !== "rien" && salon.phase !== "course" && <EcranSalon salon={salon} />}
+      {feuilleAppareil && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-slate-900/40 p-4" onClick={() => setFeuilleAppareil(null)}>
+          <div className="w-full max-w-sm rounded-3xl bg-white p-5 space-y-3" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-xl font-black text-slate-800 truncate">{capteurs[feuilleAppareil]?.nom ?? "Appareil"} · connecté</h3>
+            <Bouton large icone={mdiBike} onClick={() => { const s = feuilleAppareil; setFeuilleAppareil(null); connecter(s); }}>Changer d&apos;appareil</Bouton>
+            <button type="button" onClick={() => setFeuilleAppareil(null)} className="w-full py-2 text-sm font-extrabold text-slate-500 hover:text-slate-800">Fermer</button>
+          </div>
+        </div>
+      )}
       {feuilleFantomes && (
         <FeuilleFantomes colNom={feuilleFantomes.col.nom} liste={feuilleFantomes.liste} chargement={feuilleFantomes.chargement} onFermer={() => setFeuilleFantomes(null)}
           onPartir={(choisis) => { const c = feuilleFantomes.col; setFeuilleFantomes(null); fantomesProchains.current = { colId: c.id, liste: choisis }; demarrer({ titre: c.nom, blocs: [], sessionId: null, texteCourt: null, col: c }); }} />

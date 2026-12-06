@@ -51,7 +51,7 @@ export type Etat = {
   alerte: string | null; attendLap: boolean;
   reserve: number | null;   // part de la réserve au-dessus de la puissance critique (0 à 1), si connue
   w3s: number | null;       // puissance lissée sur 3 s : celle qu'on affiche
-  cad4s: number | null;     // cadence lissée sur 4 s : celle qu'on affiche
+  cad4s: number | null;     // cadence lissée sur 3 s : celle qu'on affiche
   tour: Moyennes;           // le tour (l'étape) en cours
   tourPrec: Moyennes | null;
   seance: { w: number | null; kj: number; km: number };
@@ -99,7 +99,7 @@ export class Moteur {
   private debutTour = 0;
   private m = 0;                // distance (m)
   private recents: { t: number; w: number }[] = [];   // pour la puissance 3 s
-  private recentsCad: Mesure[] = [];                    // pour la cadence 4 s
+  private recentsCad: Mesure[] = [];                    // pour la cadence 3 s
   // Mesures : la plus récente de chaque source, avec son heure
   private ht: { w?: number; cad?: number; kmh?: number; t: number } = { t: 0 };
   private ped: { w?: number; cad?: number; t: number } = { t: 0 };
@@ -212,7 +212,7 @@ export class Moteur {
     if (w != null) this.recents.push({ t: now, w });
     while (this.recents.length && now - this.recents[0].t > 3000) this.recents.shift();
     const w3s = this.recents.length ? Math.round(this.recents.reduce((a, x) => a + x.w, 0) / this.recents.length) : null;
-    pousser(this.recentsCad, now, cad, 4000);
+    pousser(this.recentsCad, now, cad, 3000);
     const cad4s = moyenne(this.recentsCad);
     const pedale = (cad ?? 0) >= 20 || (w ?? 0) > 30;
 

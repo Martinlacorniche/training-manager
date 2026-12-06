@@ -18,7 +18,7 @@ import dayjs from "dayjs";
 import "dayjs/locale/fr";
 import { Plus_Jakarta_Sans } from "next/font/google";
 import {
-  mdiAlertCircle, mdiBike, mdiChevronDown, mdiChevronUp, mdiTarget, mdiBikeFast, mdiCalendarBlankOutline, mdiCalendarMonth, mdiCheckCircle, mdiCloudUploadOutline,
+  mdiAlertCircle, mdiBike, mdiChevronDown, mdiChevronUp, mdiTarget, mdiBikeFast, mdiCalendarBlankOutline, mdiCalendarMonth, mdiChartLine, mdiCheckCircle, mdiCloudUploadOutline,
   mdiDownload, mdiFlagCheckered, mdiHeart, mdiHeartPulse, mdiLightningBolt, mdiMapMarkerDistance, mdiMinus, mdiPause, mdiPauseCircle,
   mdiPictureInPictureBottomRight, mdiPlay, mdiPlus, mdiSkipNext, mdiSkipPrevious, mdiStar,
   mdiStarOutline, mdiTimerOutline, mdiTrophyOutline, mdiFullscreen, mdiFullscreenExit, mdiScaleBathroom,
@@ -722,9 +722,9 @@ function HomeTrainer() {
                 {/* La cadence visée de l'étape (06/11, comme l'app) : verte dans les ±5 tr/min, orange sinon. */}
                 {(() => {
                   const vise = etat.etape?.cadence;
-                  if (!vise) return <Case titre="Cadence · 4 s" valeur={etat.cad4s ?? "—"} sous="tr/min" />;
+                  if (!vise) return <Case titre="Cadence · 3 s" valeur={etat.cad4s ?? "—"} sous="tr/min" />;
                   const ok = etat.cad4s != null && Math.abs(etat.cad4s - vise) <= 5;
-                  return <Case titre="Cadence · 4 s" valeur={etat.cad4s ?? "—"} sous={`vise ${vise} tr/min`} sousCoul={etat.cad4s == null ? "#2563eb" : ok ? "#059669" : "#d97706"} coul={etat.cad4s != null && !ok ? "#d97706" : undefined} />;
+                  return <Case titre="Cadence · 3 s" valeur={etat.cad4s ?? "—"} sous={`vise ${vise} tr/min`} sousCoul={etat.cad4s == null ? "#2563eb" : ok ? "#059669" : "#d97706"} coul={etat.cad4s != null && !ok ? "#d97706" : undefined} />;
                 })()}
                 <Case titre="Cœur" valeur={etat.bpm ?? "—"} sous={zc ? zc.texte : "bpm"} sousCoul={zc?.coul} />
                 <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve != null ? undefined : "à mesurer"} />
@@ -860,7 +860,10 @@ function HomeTrainer() {
 
           {stravaTxt && <p className="text-center text-[13px] font-bold text-slate-500">{stravaTxt}</p>}
           {envoi.etat === "erreur" && rpe != null && <Bouton large onClick={() => enregistrer(rpe)} icone={mdiCloudUploadOutline} couleur="#fc4c02">Réessayer l&apos;envoi</Bouton>}
-          {envoi.etat === "ok" && <Bouton large onClick={() => router.push("/athlete")} icone={mdiCalendarMonth}>Retour au planning</Bouton>}
+          {envoi.etat === "ok" && choix.sessionId && <Bouton large onClick={() => router.push(`/seance/${choix.sessionId}`)} icone={mdiChartLine}>Voir l&apos;analyse</Bouton>}
+          {envoi.etat === "ok" && (choix.sessionId
+            ? <button type="button" onClick={() => router.push("/athlete")} className="w-full flex items-center justify-center gap-1.5 py-2 text-[15px] font-extrabold text-slate-500 hover:text-slate-800"><Icone d={mdiCalendarMonth} taille={18} /> Retour au planning</button>
+            : <Bouton large onClick={() => router.push("/athlete")} icone={mdiCalendarMonth}>Retour au planning</Bouton>)}
           <button type="button" onClick={telecharger} className="w-full flex items-center justify-center gap-1.5 py-2 text-sm font-extrabold text-slate-500 hover:text-slate-800"><Icone d={mdiDownload} taille={17} /> Télécharger le fichier</button>
 
           {choix.texteCourt && !favoriOk && (

@@ -11,6 +11,7 @@
 // séance du coach du jour en tête, catalogue en cartes « Tu vas sentir »,
 // séance en cours avec temps restant + watts, fin en un geste.
 // ─────────────────────────────────────────────────────────────────────────
+import { avecCadence } from "./ht/lissage";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
@@ -721,16 +722,15 @@ function HomeTrainer() {
                 {/* La cadence visée de l'étape (06/11, comme l'app) : verte dans les ±5 tr/min, orange sinon. */}
                 {(() => {
                   const vise = etat.etape?.cadence;
-                  if (!vise) return <Case titre="Cadence" valeur={etat.cadence ?? "—"} sous="tr/min" />;
-                  const ok = etat.cadence != null && Math.abs(etat.cadence - vise) <= 5;
-                  return <Case titre="Cadence" valeur={etat.cadence ?? "—"} sous={`vise ${vise} tr/min`} sousCoul={etat.cadence == null ? "#2563eb" : ok ? "#059669" : "#d97706"} coul={etat.cadence != null && !ok ? "#d97706" : undefined} />;
+                  if (!vise) return <Case titre="Cadence · 4 s" valeur={etat.cad4s ?? "—"} sous="tr/min" />;
+                  const ok = etat.cad4s != null && Math.abs(etat.cad4s - vise) <= 5;
+                  return <Case titre="Cadence · 4 s" valeur={etat.cad4s ?? "—"} sous={`vise ${vise} tr/min`} sousCoul={etat.cad4s == null ? "#2563eb" : ok ? "#059669" : "#d97706"} coul={etat.cad4s != null && !ok ? "#d97706" : undefined} />;
                 })()}
                 <Case titre="Cœur" valeur={etat.bpm ?? "—"} sous={zc ? zc.texte : "bpm"} sousCoul={zc?.coul} />
                 <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve != null ? undefined : "à mesurer"} />
               </div>
               <div className="flex gap-2">
                 <Case titre="Ce tour" valeur={<>{etat.tour.w ?? "—"}<span className="text-[13px] text-slate-400"> W</span></>} sous={`avant ${etat.tourPrec?.w ?? "—"} W`} />
-                <Case titre="Dans le mille" valeur={mille != null ? `${mille} %` : "—"} coul={mille != null && mille >= 70 ? "#059669" : undefined} sous="du temps" />
                 <Case titre="Séance" valeur={resteSeance != null ? chrono(resteSeance) : chrono(etat.tTotal)} sous={`${resteSeance != null ? "restantes · " : ""}${km} km`} />
               </div>
               {suite.length > 0 && (
@@ -739,7 +739,7 @@ function HomeTrainer() {
                   {suite.map((e, i) => (
                     <div key={i} className="flex items-center justify-center gap-2.5" style={{ opacity: i === 0 ? 1 : i === 1 ? 0.75 : 0.5 }}>
                       <span className="w-[11px] h-[11px] rounded-[3px] shrink-0" style={{ background: zoneEtape(e, ftp).plein }} />
-                      <span className={`text-[15px] lg:text-[17px] text-slate-800 tabular-nums ${i === 0 ? "font-black" : "font-bold"}`}>{chrono(e.s)} à {cibleTexte(e, etat.ajust)}</span>
+                      <span className={`min-w-0 whitespace-nowrap text-[clamp(12px,4.2vw,15px)] lg:text-[17px] text-slate-800 tabular-nums ${i === 0 ? "font-black" : "font-bold"}`}>{avecCadence(`${chrono(e.s)} à ${cibleTexte(e, etat.ajust)}`, e.cadence)}</span>
                     </div>
                   ))}
                 </div>

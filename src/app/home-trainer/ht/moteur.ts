@@ -23,6 +23,7 @@
 // Copie de App-Coach/lib/ht/moteur.ts — garder les deux identiques.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { moyenne, pousser, type Mesure } from "./lissage";
 import { aplatir, type Bloc, type Etape, wattsCibles, LIBRE_PCT } from "./seance";
 import { altitudeA, PAS_COL, penteA, type Col } from "./cols";
 
@@ -50,6 +51,7 @@ export type Etat = {
   alerte: string | null; attendLap: boolean;
   reserve: number | null;   // part de la réserve au-dessus de la puissance critique (0 à 1), si connue
   w3s: number | null;       // puissance lissée sur 3 s : celle qu'on affiche
+  cad4s: number | null;     // cadence lissée sur 4 s : celle qu'on affiche
   tour: Moyennes;           // le tour (l'étape) en cours
   tourPrec: Moyennes | null;
   seance: { w: number | null; kj: number; km: number };
@@ -97,6 +99,7 @@ export class Moteur {
   private debutTour = 0;
   private m = 0;                // distance (m)
   private recents: { t: number; w: number }[] = [];   // pour la puissance 3 s
+  private recentsCad: Mesure[] = [];                    // pour la cadence 4 s
   // Mesures : la plus récente de chaque source, avec son heure
   private ht: { w?: number; cad?: number; kmh?: number; t: number } = { t: 0 };
   private ped: { w?: number; cad?: number; t: number } = { t: 0 };
@@ -209,6 +212,8 @@ export class Moteur {
     if (w != null) this.recents.push({ t: now, w });
     while (this.recents.length && now - this.recents[0].t > 3000) this.recents.shift();
     const w3s = this.recents.length ? Math.round(this.recents.reduce((a, x) => a + x.w, 0) / this.recents.length) : null;
+    pousser(this.recentsCad, now, cad, 4000);
+    const cad4s = moyenne(this.recentsCad);
     const pedale = (cad ?? 0) >= 20 || (w ?? 0) > 30;
 
     // Pause automatique et reprise
@@ -327,7 +332,7 @@ export class Moteur {
       pause: this.pause, fini: this.fini, erg: this.erg, ajust: this.ajust, pente: this.pente,
       alerte, attendLap: !!(et?.lap && this.tEtape >= et.s),
       reserve: this.wBal != null && this.w0 ? Math.max(0, Math.min(1, this.wBal / this.w0)) : null,
-      w3s,
+      w3s, cad4s,
       col: this.col ? { d: this.dCol, total: this.col.km * 1000, pente: penteA(this.col, this.dCol), alt: altitudeA(this.col, this.dCol), kmh: this.kmh, pignon: this.pignon + 1, pignons: PIGNONS.length, virtuels: this.virtuels } : null,
       // Des sommes tenues au fil de l'eau : rien n'est recalculé sur toute la séance à chaque image
       tour: this.sTour.moyennes(),

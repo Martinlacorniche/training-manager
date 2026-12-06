@@ -6,7 +6,19 @@
 // le texte seul. (lib/ht/seance.ts ignore les distances, d'où ce lecteur.)
 // ─────────────────────────────────────────────────────────────────────────
 
-export type Niveau = "tranquille" | "moyen" | "vite";
+export type Niveau = "tranquille" | "moyen" | "vite";   // 3 couleurs du dessin
+
+// Échelle de mots, du plus doux au plus dur (même logique vélo, course, FC) :
+// 0 très facile · 1 facile · 2 soutenu · 3 fort · 4 très fort · 5 dur · 6 à fond.
+export type Degre = 0 | 1 | 2 | 3 | 4 | 5 | 6;
+export const DEGRE_MOTS: Record<Degre, string> = { 0: "très facile", 1: "facile", 2: "soutenu", 3: "fort", 4: "très fort", 5: "dur", 6: "à fond" };
+// Un pourcentage (puissance ou allure, moyenne de la plage) → un degré.
+export const degreDe = (s: number): Degre => (s < 56 ? 0 : s < 76 ? 1 : s < 86 ? 2 : s < 95 ? 3 : s < 106 ? 4 : s < 121 ? 5 : 6);
+const DEGRE_NIVEAU: Niveau[] = ["tranquille", "tranquille", "moyen", "moyen", "vite", "vite", "vite"];
+// Sans pourcentage (allure seule, structure) : on ne sait que « doux / moyen / vite ».
+const DEGRE_DE_NIVEAU: Record<Niveau, Degre> = { tranquille: 1, moyen: 2, vite: 3 };
+// Hauteur 0-1 proportionnelle au pourcentage (jamais un palier fixe par série).
+const hauteurDe = (s: number) => Math.round((0.2 + 0.8 * (Math.min(130, Math.max(50, s)) - 50) / 80) * 100) / 100;
 
 export type EtapeDessin = {
   secondes: number;          // largeur du dessin (estimée si la ligne est une distance)
@@ -16,6 +28,7 @@ export type EtapeDessin = {
   pct: [number, number] | null; // % de la puissance seuil (vélo), [bas, haut] ; une rampe ou une plage a deux bornes
   cadence: number | null;    // tours de pédale par minute si la ligne la donne
   niveau: Niveau;
+  degre: Degre;              // le mot de l'effort (légende)
   watts: [number, number] | null; // watts absolus lus dans la ligne (« 60w », « ramp 30w-60w ») ; null sinon
   hauteur: number | null;    // 0-1 : hauteur proportionnelle aux watts (escalier), null = hauteur du niveau
 };
@@ -73,11 +86,11 @@ export function wattsMots(pct: [number, number] | null, cadence: number | null, 
   const [a, b] = [w(pct[0]), w(pct[1])];
   return `${a === b ? a : `${Math.min(a, b)}-${Math.max(a, b)}`} W${cadence ? ` · ${cadence} tr/min` : ""}`;
 }
-const niveauDe = (s: number): Niveau => (s < 78 ? "tranquille" : s < 92 ? "moyen" : "vite");
+const niveauDe = (s: number): Niveau => DEGRE_NIVEAU[degreDe(s)];
 
 type Brute = { section: string; fois: number; jeton: string; ligne: string };
 
-function etapeDe(b: Brute): Omit<EtapeDessin, "niveau" | "hauteur"> | null {
+function etapeDe(b: Brute): Omit<EtapeDessin, "niveau" | "degre" | "hauteur"> | null {
   const mots = b.ligne.replace(/^press\s+lap\s+/i, "").split(/\s+/);
   const jeton = (mots[0] ?? "").toLowerCase();
   const allureTxt = ALLURE.exec(b.ligne);
@@ -150,7 +163,11 @@ export function lireDessin(texte: string | null | undefined, ftp?: number | null
       });
     }
     const libelle = echauf ? "Échauffement" : calme ? "Retour au calme" : "Effort";
-    let etapes: EtapeDessin[] = lus.map((x, k) => ({ ...x.e!, niveau: niveaux[k], hauteur: null }));
+    let etapes: EtapeDessin[] = lus.map((x, k) => {
+      // Avec un pourcentage : le mot et la hauteur suivent le chiffre de CHAQUE étape.
+      const degre = x.sc != null ? degreDe(x.sc) : DEGRE_DE_NIVEAU[niveaux[k]];
+      return { ...x.e!, niveau: niveaux[k], degre, hauteur: x.sc != null ? hauteurDe(x.sc) : null };
+    });
     // Test en escalier (rampe) : watts qui montent de marche en marche, trop longs pour tout dessiner.
     const escalier = !serie && !echauf && !calme && etapes.length > MARCHES_MAX + 2 && etapes.every((e) => e.watts && e.watts[0] === e.watts[1])
       && etapes.every((e, k) => k === 0 || e.watts![0] > etapes[k - 1].watts![0]);
@@ -173,8 +190,12 @@ export function lireDessin(texte: string | null | undefined, ftp?: number | null
     e.hauteur = Math.round((0.12 + 0.88 * moy / maxW) * 100) / 100;
     if (ftp && ftp > 0) {
       e.pct = [Math.round(e.watts![0] / ftp * 100), Math.round(e.watts![1] / ftp * 100)];
+      e.degre = degreDe((e.pct[0] + e.pct[1]) / 2);
       if (e.niveau !== "tranquille" || e.hauteur < 0.5) e.niveau = niveauDe((e.pct[0] + e.pct[1]) / 2);
-    } else if (e.niveau !== "tranquille") e.niveau = e.hauteur < 0.5 ? "tranquille" : e.hauteur < 0.8 ? "moyen" : "vite";
+    } else {
+      if (e.niveau !== "tranquille") e.niveau = e.hauteur < 0.5 ? "tranquille" : e.hauteur < 0.8 ? "moyen" : "vite";
+      e.degre = DEGRE_DE_NIVEAU[e.niveau];
+    }
   }
   return parties;
 };
@@ -190,9 +211,29 @@ export function dureeMots(s: number): string {
 }
 const metresMots = (m: number) => (m >= 2000 && m % 1000 === 0 ? `${m / 1000} km` : `${m} m`);
 export const effortMots = (e: EtapeDessin) => (e.metres != null ? metresMots(e.metres) : dureeMots(e.secondes));
-const NIVEAU_MOTS: Record<Niveau, string> = { tranquille: "tranquille", moyen: "à allure moyenne", vite: "vite" };
+const motDe = (e: EtapeDessin) => DEGRE_MOTS[e.degre];
+const plusDur = (es: EtapeDessin[]) => es.reduce((m, e) => (e.degre > m.degre ? e : m), es[0]);
 
 export type LigneLegende = { niveau: Niveau; texte: string; valeur: string | null; petit: boolean };
+
+type Bloc = { etapes: EtapeDessin[]; fois: number };
+const memeEtape = (a: EtapeDessin, b: EtapeDessin) => a.secondes === b.secondes && a.degre === b.degre && a.metres === b.metres;
+/** Regroupe les motifs qui se répètent à la suite (A B A B A B C → [A B]×3, C). */
+export function regrouper(etapes: EtapeDessin[]): Bloc[] {
+  const out: Bloc[] = [];
+  let i = 0;
+  while (i < etapes.length) {
+    let meilleur: Bloc = { etapes: [etapes[i]], fois: 1 };
+    for (let p = 1; i + 2 * p <= etapes.length; p++) {
+      let k = 1;
+      while (i + (k + 1) * p <= etapes.length && Array.from({ length: p }).every((_, j) => memeEtape(etapes[i + j], etapes[i + k * p + j]))) k++;
+      if (k >= 2 && p * k > meilleur.etapes.length * meilleur.fois) meilleur = { etapes: etapes.slice(i, i + p), fois: k };
+    }
+    out.push(meilleur);
+    i += meilleur.etapes.length * meilleur.fois;
+  }
+  return out;
+}
 
 /** La légende : une ligne par partie, en mots simples. */
 export function legende(parties: PartieDessin[], ftp?: number | null): LigneLegende[] {
@@ -223,18 +264,34 @@ export function legende(parties: PartieDessin[], ftp?: number | null): LigneLege
     }
     if (p.repetitions === 1) {
       const e = p.etapes[0];
-      const nom = p.libelle === "Effort" ? `${e.metres != null ? effortMots(e) : "Effort"} ${NIVEAU_MOTS[e.niveau]}`.replace(/^Effort /, "Effort ") : p.libelle;
+      const nom = p.libelle === "Effort" ? `${e.metres != null ? effortMots(e) : "Effort"} ${motDe(e)}` : p.libelle;
       const base = p.libelle === "Effort" ? (e.allure ?? (e.metres == null ? dureeMots(e.secondes) : null)) : dureeMots(e.secondes);
       const w = W(e);
       out.push({ niveau: e.niveau, texte: nom, valeur: w ? (base && !e.allure ? `${base} · ${w}` : (e.allure ?? w)) : base, petit: false });
       continue;
     }
-    const [a, ...reste] = p.etapes;
-    out.push({ niveau: a.niveau, texte: `${p.repetitions} fois ${effortMots(a)} ${NIVEAU_MOTS[a.niveau]}`, valeur: a.allure ?? W(a), petit: false });
-    reste.forEach((e) => out.push({
-      niveau: e.niveau, petit: true, valeur: e.allure ?? W(e),
-      texte: reste.length === 1 ? `${effortMots(e)} ${NIVEAU_MOTS[e.niveau]} entre chaque` : `Puis ${effortMots(e)} ${NIVEAU_MOTS[e.niveau]}`,
-    }));
+    const blocs = regrouper(p.etapes);
+    if (p.etapes.length <= 2 && blocs.every((b) => b.fois === 1)) {
+      // Série simple : l'effort, puis (s'il y en a un) le repos entre chaque.
+      const [a, ...reste] = p.etapes;
+      out.push({ niveau: a.niveau, texte: `${p.repetitions} fois ${effortMots(a)} ${motDe(a)}`, valeur: a.allure ?? W(a), petit: false });
+      reste.forEach((e) => out.push({
+        niveau: e.niveau, petit: true, valeur: e.allure ?? W(e),
+        texte: reste.length === 1 ? `${effortMots(e)} ${motDe(e)} entre chaque` : `Puis ${effortMots(e)} ${motDe(e)}`,
+      }));
+      continue;
+    }
+    // Série à plusieurs étapes : un titre, puis une ligne par motif (le motif répété est dit une seule fois).
+    out.push({ niveau: plusDur(p.etapes).niveau, texte: `${p.repetitions} fois cette série`, valeur: null, petit: false });
+    blocs.forEach((b, k) => {
+      const mots = b.etapes.map((e) => `${effortMots(e)} ${motDe(e)}`).join(" puis ");
+      const vals = b.etapes.map((e) => wattsMots(e.pct, null, ftp)).filter((v): v is string => !!v).map((v) => v.replace(" W", ""));
+      out.push({
+        niveau: plusDur(b.etapes).niveau, petit: true,
+        texte: b.fois > 1 ? `${b.fois} fois de suite : ${mots}` : `${k ? "Puis " : ""}${mots}`,
+        valeur: vals.length ? `${vals.join(" · ")} W` : null,
+      });
+    });
   }
   return out;
 }

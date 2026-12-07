@@ -5,7 +5,7 @@
 // de la zone. Les blocs répétés gardent leur « 4 × ».
 // Copie de App-Coach/lib/ht/apercu.ts — garder les deux identiques.
 // ─────────────────────────────────────────────────────────────────────────
-import type { Bloc, Etape } from "./seance";
+import { texteBpm, type Bloc, type Etape } from "./seance";
 import { zoneEtape } from "./zones";
 
 export type EtapeApercu = { duree: string; watts: string; cadence: string | null; mot: string; couleur: string };
@@ -22,7 +22,7 @@ function watts(e: Etape): string {
   if (e.lap) return "jusqu'à ton signal";
   if (e.rampe) return `${e.rampe.de} → ${e.rampe.a} W`;
   if (e.cible.type === "w") return e.cible.min === e.cible.max ? `${e.cible.min} W` : `${e.cible.min}–${e.cible.max} W`;
-  if (e.cible.type === "bpm") return `cœur ${e.cible.min}–${e.cible.max}`;
+  if (e.cible.type === "bpm") return e.cible.max > 0 ? `cœur ${e.cible.min}–${e.cible.max}` : `cœur ${texteBpm(e.cible)}`;
   return "libre";
 }
 

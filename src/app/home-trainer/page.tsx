@@ -25,7 +25,7 @@ import {
   mdiGamepadVariantOutline, mdiAccountOutline, mdiKeyboardOutline, mdiTuneVertical,
 } from "@mdi/js";
 import { supabase } from "@/lib/supabaseClient";
-import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
+import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, resoudreCoeur, texteBpm, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
 import { Moteur, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
@@ -62,7 +62,7 @@ const CIEL_PRET = ["#2563eb", "#0ea5e9", "#38bdf8"], CIEL_ATTENTE = ["#475569", 
 
 // Où en est-on dans le dessin de la séance (les étapes « lap » peuvent déborder).
 const position = (etapes: Etape[], e: Etat) => etapes.slice(0, e.i).reduce((a, x) => a + x.s, 0) + Math.min(e.tEtape, e.etape?.s ?? 0);
-const cibleTexte = (e: Etape, ajust = 1) => e.cible.type === "w" ? `${Math.round(((e.cible.min + e.cible.max) / 2) * ajust)} W` : e.cible.type === "bpm" ? `${e.cible.min} bpm` : "libre";
+const cibleTexte = (e: Etape, ajust = 1) => e.cible.type === "w" ? `${Math.round(((e.cible.min + e.cible.max) / 2) * ajust)} W` : e.cible.type === "bpm" ? texteBpm(e.cible) : "libre";
 const colFini = (col: Col, points: { m: number }[]) => (points[points.length - 1]?.m ?? 0) >= col.km * 1000 - 5;
 
 function versBase64(o: Uint8Array) {
@@ -131,6 +131,7 @@ function HomeTrainer() {
   const [brouillon, setBrouillon] = useState<{ s: Sortie; texte: string } | null>(null);
   const [ftp, setFtp] = useState<number>(200);
   const [zonesFc, setZonesFc] = useState<number[] | null>(null);
+  const [fcMax, setFcMax] = useState<number | null>(null);
   const [ftpConnue, setFtpConnue] = useState(true);
   const [profil, setProfil] = useState<Omit<ProfilCycliste, "ftp">>({});
   const [ecranPlein, setEcranPlein] = useState(false);
@@ -227,6 +228,7 @@ function HomeTrainer() {
       const { data: zv } = await supabase.rpc("zones_fc_velo", { p_user: id });
       const zf = Array.isArray(zv?.zones) ? zv.zones : am?.hr_zones;
       if (Array.isArray(zf) && zf.length) setZonesFc(zf.map(Number));
+      if (zv?.fc_max_velo) setFcMax(Number(zv.fc_max_velo));
       setProfil({ poids: pp?.poids_kg ? Number(pp.poids_kg) : null, cp: cp?.cs ? Number(cp.cs) : null, wPrime: cp?.d_prime ? Number(cp.d_prime) : null });
       let liste = (ss ?? []) as SeanceDb[];
       // Une version adaptée (grossesse) remplace la séance du coach, pour elle seule.
@@ -312,7 +314,7 @@ function HomeTrainer() {
   // ─── Rouler ───
   const demarrer = async (c: Choix) => {
     setChoix(c);
-    moteur.current = new Moteur(c.blocs, { ftp, ...profil, col: c.col ?? null, rampe: c.test === "rampe" });
+    moteur.current = new Moteur(c.blocs, { ftp, ...profil, zonesFc, fcMax, col: c.col ?? null, rampe: c.test === "rampe" });
     const fp = fantomesProchains.current; fantomesProchains.current = null;
     setFantomesActifs(fp && c.col && fp.colId === c.col.id ? fp.liste : []);
     setBilanCol(null); setClassement(null); setNouveauRecord(false); setRpe(null); setAideRpe(false);
@@ -554,7 +556,7 @@ function HomeTrainer() {
     setFavoris((f) => f.filter((x) => x.id !== id));
   };
 
-  const etapes = useMemo(() => (choix ? aplatir(choix.blocs) : []), [choix]);
+  const etapes = useMemo(() => (choix ? aplatir(resoudreCoeur(choix.blocs, zonesFc, fcMax)) : []), [choix, zonesFc, fcMax]);
   const lecture = depuisCourt(texte, ftp);
   const pret = simu || !!capteurs.ht?.connecte;
   const fond = `${jakarta.className} min-h-screen px-4 py-6 md:py-10`;

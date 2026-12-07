@@ -12,7 +12,10 @@
 
 export type Cible =
   | { type: "w"; min: number; max: number }       // watts (une valeur : min = max)
-  | { type: "bpm"; min: number; max: number }     // cardio : l'app règle les watts pour y rester
+  // cardio : l'app règle les watts pour y rester. Écrite en zone (« Z2 HR ») ou en % de FC max
+  // (« 70-80% HR »), elle part avec min = max = 0 tant qu'on n'a pas les zones de l'athlète
+  // (resoudreCoeur les convertit) ; « seuil » (LTHR) reste sans chiffres.
+  | { type: "bpm"; min: number; max: number; zone?: [number, number]; pct?: [number, number]; ref?: "fcmax" | "seuil" }
   | { type: "libre" };                            // pas de cible : watts libres, réglables
 
 export type Etape = {
@@ -30,6 +33,37 @@ export type Bloc = { fois: number; etapes: Etape[]; sansFin?: boolean };
 
 export const LIBRE_PCT = 0.55;          // watts d'une étape sans cible, en part de FTP
 const ZONES: Record<string, number> = { z1: 0.5, z2: 0.65, z3: 0.83, z4: 0.98, z5: 1.13, z6: 1.3, z7: 1.6 };
+
+/** Les cibles cœur écrites en zone ou en % de FC max, converties en bpm avec les zones de l'athlète
+ *  (bornes basses des 5 zones, ex. [0, 112, 131, 150, 168]) ; la zone 5 monte jusqu'à la FC max
+ *  (donnée, sinon zone 5 ÷ 0,9). Sans zones : elles restent sans chiffres. */
+export function bpmDeZones(c: Extract<Cible, { type: "bpm" }>, zones: number[] | null | undefined, fcMax?: number | null): { min: number; max: number } | null {
+  if (c.max > 0) return { min: c.min, max: c.max };
+  const z = zones && zones.length === 5 ? zones : null;
+  const fm = fcMax && fcMax > 100 ? fcMax : z ? Math.round(z[4] / 0.9) : null;
+  if (c.zone) {
+    if (!z || !fm) return null;
+    const [de, a] = [Math.min(...c.zone), Math.max(...c.zone)].map((n) => Math.max(1, Math.min(5, n)));
+    return { min: z[de - 1], max: a < 5 ? z[a] : fm };
+  }
+  if (c.pct && c.ref !== "seuil" && fm) return { min: Math.round(fm * c.pct[0] / 100), max: Math.round(fm * c.pct[1] / 100) };
+  return null;
+}
+export function resoudreCoeur(blocs: Bloc[], zones: number[] | null | undefined, fcMax?: number | null): Bloc[] {
+  if (!blocs.some((b) => b.etapes.some((e) => e.cible.type === "bpm" && e.cible.max === 0 && (e.cible.zone || e.cible.pct)))) return blocs;
+  return blocs.map((b) => ({ ...b, etapes: b.etapes.map((e) => {
+    if (e.cible.type !== "bpm" || e.cible.max > 0) return e;
+    const r = bpmDeZones(e.cible, zones, fcMax);
+    return r ? { ...e, cible: { ...e.cible, min: r.min, max: Math.max(r.max, r.min + 1) } } : e;
+  }) }));
+}
+/** La cible cœur d'une étape en mots : « 130-145 bpm », ou « zone 2 » tant qu'elle n'a pas de chiffres. */
+export function texteBpm(c: Extract<Cible, { type: "bpm" }>): string {
+  if (c.max > 0) return c.min === c.max ? `${c.min} bpm` : `${c.min}-${c.max} bpm`;
+  if (c.zone) return c.zone[0] === c.zone[1] ? `zone ${c.zone[0]}` : `zones ${c.zone[0]}-${c.zone[1]}`;
+  if (c.pct) return `${c.pct[0] === c.pct[1] ? c.pct[0] : `${c.pct[0]}-${c.pct[1]}`} % ${c.ref === "seuil" ? "du seuil" : "FC max"}`;
+  return "cœur";
+}
 
 export const aplatir = (blocs: Bloc[]): Etape[] => blocs.flatMap((b) => {
   const t = Array.from({ length: b.fois }, () => b.etapes).flat();
@@ -86,6 +120,14 @@ function lireCible(jetons: string[], ftp: number): Lu {
     // « 90rpm », « @90 », et une plage « 50-60rpm » / « @50-60 » (on vise le milieu)
     const cad = /^@?(\d{2,3})(?:-(\d{2,3}))?(?:rpm|tr\/?min)$/.exec(t) ?? /^@(\d{2,3})(?:-(\d{2,3}))?$/.exec(t);
     if (cad) { cadence = Math.round((Number(cad[1]) + Number(cad[2] ?? cad[1])) / 2); continue; }
+    // intervals.icu : « Z2 HR », « Z1-Z2 HR », « 70-80% HR », « 75% LTHR » (le mot HR/LTHR est le jeton suivant)
+    const suivant = (jetons[i + 1] ?? "").toLowerCase();
+    if (suivant === "hr" || suivant === "lthr") {
+      const z = /^z(\d)(?:-z?(\d))?$/.exec(t);
+      const q = /^(\d{2,3})(?:-(\d{2,3}))?%$/.exec(t);
+      if (z) { cible = { type: "bpm", min: 0, max: 0, zone: [Number(z[1]), Number(z[2] ?? z[1])] }; i++; continue; }
+      if (q) { cible = { type: "bpm", min: 0, max: 0, pct: [Number(q[1]), Number(q[2] ?? q[1])], ref: suivant === "lthr" ? "seuil" : "fcmax" }; i++; continue; }
+    }
     const bpm = /^(\d{2,3})(?:bpm)?-(\d{2,3})bpm$/.exec(t) ?? /^(\d{2,3})bpm$/.exec(t);
     if (bpm) { cible = { type: "bpm", min: Number(bpm[1]), max: Number(bpm[2] ?? bpm[1]) }; continue; }
     // Rampe : « ramp 50-75% » (icu), « 100>200w » (court)
@@ -139,7 +181,12 @@ export function depuisIcu(texte: string, ftp: number): Bloc[] {
 const cibleIcu = (e: Etape) => {
   if (e.rampe) return `ramp ${e.rampe.de}w-${e.rampe.a}w`;
   if (e.cible.type === "w") return e.cible.min === e.cible.max ? `${e.cible.min}w` : `${e.cible.min}w-${e.cible.max}w`;
-  if (e.cible.type === "bpm") return e.cible.min === e.cible.max ? `${e.cible.min}bpm` : `${e.cible.min}-${e.cible.max}bpm`;
+  if (e.cible.type === "bpm") {
+    const c = e.cible;
+    if (c.zone) return `Z${c.zone[0]}${c.zone[1] !== c.zone[0] ? `-Z${c.zone[1]}` : ""} HR`;
+    if (c.pct) return `${c.pct[0]}${c.pct[1] !== c.pct[0] ? `-${c.pct[1]}` : ""}% ${c.ref === "seuil" ? "LTHR" : "HR"}`;
+    return c.min === c.max ? `${c.min}bpm` : `${c.min}-${c.max}bpm`;
+  }
   return "";
 };
 const dureeIcu = (s: number) => {
@@ -180,7 +227,7 @@ const minutesLisibles = (s: number) => s < 60 ? `${s} s` : s % 60 ? `${Math.floo
 function etapeLisible(e: Etape): string {
   const c = e.rampe ? `de ${e.rampe.de} à ${e.rampe.a} W`
     : e.cible.type === "w" ? (e.cible.min === e.cible.max ? `${e.cible.min} W` : `${e.cible.min}-${e.cible.max} W`)
-    : e.cible.type === "bpm" ? `cœur ${e.cible.min === e.cible.max ? e.cible.min : `${e.cible.min}-${e.cible.max}`} bpm` : "libre";
+    : e.cible.type === "bpm" ? `cœur ${texteBpm(e.cible)}` : "libre";
   return `${minutesLisibles(e.s)} ${c}${e.cadence ? ` à ${e.cadence} tr/min` : ""}`;
 }
 export function versTexteLisible(blocs: Bloc[]): string {

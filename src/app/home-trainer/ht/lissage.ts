@@ -27,7 +27,11 @@ export function wattsVises(
 ): { valeur: string; etat: "bon" | "haut" | "bas" | null; texte: string } | null {
   if (!cible) return null;
   // Étape pilotée au cœur : pas de watts à viser, l'app les règle.
-  if (etape?.cible.type === "bpm") return { valeur: "Au cœur", etat: null, texte: "watts réglés pour toi" };
+  if (etape?.cible.type === "bpm") {
+    return (etape.cible.max ?? 0) > 0
+      ? { valeur: "Au cœur", etat: null, texte: "watts réglés pour toi" }
+      : { valeur: "Libre", etat: null, texte: "à ton rythme" };   // zone sans chiffres : rien à régler
+  }
   let lo = cible, hi = cible, valeur = `${cible} W`;
   const c = etape?.cible;
   if (c?.type === "w" && !etape?.rampe && c.min != null && c.max != null && c.min !== c.max) {
@@ -43,15 +47,19 @@ export function wattsVises(
   return { valeur, etat: "bon", texte: "tu y es" };
 }
 
-/** La tuile « Cœur » quand l'étape a une cible de fréquence cardiaque : « vise 130-145 bpm », dedans ou non. */
+/** La tuile « Cœur » quand l'étape a une cible de fréquence cardiaque : « vise 130-145 bpm »,
+ *  « vise zone 2 · 112-131 bpm » ; dedans ou non seulement si on a les chiffres. */
 export function coeurVise(
-  etape: { cible: { type: string; min?: number; max?: number } } | null | undefined,
+  etape: { cible: { type: string; min?: number; max?: number; zone?: [number, number]; pct?: [number, number]; ref?: string } } | null | undefined,
   bpm: number | null,
 ): { texte: string; bon: boolean | null } | null {
   const c = etape?.cible;
   if (c?.type !== "bpm" || c.min == null || c.max == null) return null;
-  const texte = `vise ${c.min === c.max ? c.min : `${c.min}-${c.max}`} bpm`;
-  if (bpm == null) return { texte, bon: null };
+  const chiffres = c.max > 0 ? (c.min === c.max ? `${c.min} bpm` : `${c.min}-${c.max} bpm`) : "";
+  const mot = c.zone ? (c.zone[0] === c.zone[1] ? `zone ${c.zone[0]}` : `zones ${c.zone[0]}-${c.zone[1]}`)
+    : c.pct ? `${c.pct[0] === c.pct[1] ? c.pct[0] : `${c.pct[0]}-${c.pct[1]}`} % ${c.ref === "seuil" ? "du seuil" : "FC max"}` : "";
+  const texte = `vise ${[mot, chiffres].filter(Boolean).join(" · ")}`;
+  if (!chiffres || bpm == null) return { texte, bon: null };
   const lo = c.min === c.max ? c.min - 5 : c.min, hi = c.min === c.max ? c.max + 5 : c.max;
   return { texte, bon: bpm >= lo && bpm <= hi };
 }

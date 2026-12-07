@@ -24,7 +24,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { moyenne, pousser, type Mesure } from "./lissage";
-import { aplatir, type Bloc, type Etape, wattsCibles, LIBRE_PCT } from "./seance";
+import { aplatir, resoudreCoeur, type Bloc, type Etape, wattsCibles, LIBRE_PCT } from "./seance";
 import { altitudeA, PAS_COL, penteA, type Col } from "./cols";
 
 /** Pignons virtuels des cols : 24 rapports de 0,75 à 5,49 (ceux du Zwift Ride), du plus souple au plus dur. */
@@ -39,7 +39,7 @@ export type Point = { ts: number; w: number | null; cad: number | null; bpm: num
 export type Moyennes = { w: number | null; bpm: number | null; cad: number | null; s: number };
 
 /** Le profil du cycliste, tiré de ce que l'app sait déjà (30/10/2026). */
-export type Profil = { ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; col?: Col | null; rampe?: boolean };
+export type Profil = { zonesFc?: number[] | null; fcMax?: number | null; ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; col?: Col | null; rampe?: boolean };
 export type Tour = { debut: number; fin: number; etape: number };   // indices dans `points`
 
 export type Etat = {
@@ -115,7 +115,7 @@ export class Moteur {
   private kmh = 0;
 
   constructor(blocs: Bloc[], profil: Profil) {
-    this.etapes = aplatir(blocs);
+    this.etapes = aplatir(resoudreCoeur(blocs, profil.zonesFc, profil.fcMax));
     const ftp = profil.ftp;
     this.ftp = ftp > 0 ? ftp : 200;
     this.masse = (profil.poids && profil.poids > 30 ? profil.poids : 72) + 9;   // + vélo
@@ -256,7 +256,7 @@ export class Moteur {
     let consigne: Consigne = { type: "pente", pct: this.pente };
     let alerte: string | null = null;
     if (et && !this.fini) {
-      if (et.cible.type === "bpm") {
+      if (et.cible.type === "bpm" && et.cible.max > 0) {
         if (bpm != null && now - this.derniereRegul > 15000 && this.pause === "non") {
           if (bpm > et.cible.max) this.wBpm -= 5;
           else if (bpm < et.cible.min) this.wBpm += 5;

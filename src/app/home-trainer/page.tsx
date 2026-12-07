@@ -11,7 +11,7 @@
 // séance du coach du jour en tête, catalogue en cartes « Tu vas sentir »,
 // séance en cours avec temps restant + watts, fin en un geste.
 // ─────────────────────────────────────────────────────────────────────────
-import { avecCadence } from "./ht/lissage";
+import { avecCadence, coeurVise, wattsVises } from "./ht/lissage";
 import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import dayjs from "dayjs";
@@ -32,7 +32,7 @@ import { fichierFit } from "./ht/fit";
 import { fluxDesPoints } from "./ht/flux";
 import { brouillonUtilisable, libelleSortie, nouvelId, type Sortie } from "./ht/secours";
 import { copier, ecrireBrouillon, effacerBrouillon, garderLaSortie, lireBrouillon, majCopie, reessayer, renvoyerEnAttente, retirerCopie } from "./ht/secoursEnvoi";
-import { ecart, zoneCoeur, zoneEtape, ZONE_PAUSE } from "./ht/zones";
+import { zoneCoeur, zoneEtape, ZONE_PAUSE } from "./ht/zones";
 import { Capteur, Simulateur, bluetoothDispo, messageConnexion, type EtatCapteur, type Source } from "./capteurs";
 import { Editeur } from "./Editeur";
 import { EcranCol, ListeCols, ProfilCol } from "./Cols";
@@ -76,7 +76,7 @@ function versBase64(o: Uint8Array) {
 const Case = ({ titre, valeur, sous, sousCoul, coul }: { titre: string; valeur: React.ReactNode; sous?: string; sousCoul?: string; coul?: string }) => (
   <div className="flex-1 min-w-0 rounded-[18px] bg-white border border-[#eef2f7] px-1.5 py-2 lg:py-3 flex flex-col items-center justify-center text-center">
     <div className="text-[10.5px] lg:text-[11.5px] font-extrabold uppercase tracking-[0.1em] text-slate-400 truncate max-w-full">{titre}</div>
-    <div className="text-[26px] lg:text-[34px] font-black tabular-nums leading-tight truncate max-w-full" style={{ color: coul ?? "#1e293b" }}>{valeur}</div>
+    <div className="text-[clamp(18px,6.4vw,26px)] lg:text-[34px] font-black tabular-nums leading-tight whitespace-nowrap max-w-full" style={{ color: coul ?? "#1e293b" }}>{valeur}</div>
     {sous ? <div className={`text-[11.5px] lg:text-[12.5px] truncate max-w-full ${sousCoul ? "font-black" : "font-bold text-slate-500"}`} style={sousCoul ? { color: sousCoul } : undefined}>{sous}</div> : null}
   </div>
 );
@@ -623,7 +623,6 @@ function HomeTrainer() {
   if (phase === "rouler" && etat && choix) {
     const m = moteur.current;
     const z = etat.pause !== "non" ? ZONE_PAUSE : zoneEtape(etat.etape, ftp);
-    const ec = ecart(etat.w3s, etat.cible);
     const wkg = profil.poids && etat.w3s != null ? (etat.w3s / profil.poids).toFixed(1).replace(".", ",") : null;
     const zc = zoneCoeur(etat.bpm, zonesFc);
     const avecEtapes = etapes.length > 0 && !!etat.etape;
@@ -684,7 +683,7 @@ function HomeTrainer() {
                 )}
                 {etat.pause === "non" && <Jauge w={etat.w3s} cible={etat.cible} />}
                 <p className="text-center text-[16px] lg:text-[19px] font-black text-white/95">
-                  {etat.cible ? `visé ${etat.cible} W${ec ? ` · ${ec.bon ? "dans le mille" : ec.texte}` : ""}` : "moyenne 3 s"}{wkg ? ` · ${wkg} W/kg` : ""}{etat.etape?.cadence ? ` · vise ${etat.etape.cadence} tr/min` : ""}
+                  {wkg ? `${wkg} W/kg` : "moyenne 3 s"}
                 </p>
                 {rebours != null && (
                   <div className="pointer-events-none absolute inset-0 !m-0 flex flex-col items-center justify-center bg-slate-900/55">
@@ -712,6 +711,13 @@ function HomeTrainer() {
 
             <div className="space-y-2">
               <div className="flex gap-2">
+                {/* Les watts visés (Chloé, 07/12/2026) : le chiffre de l'étape, et en mots simples où l'on en est. */}
+                {(() => {
+                  const v = wattsVises(etat.etape, etat.cible, etat.ajust, etat.w3s);
+                  if (!v) return <Case titre="Pente" valeur={`${etat.pente} %`} sous="résistance" />;
+                  const coul = v.etat === "bon" ? "#059669" : v.etat ? "#d97706" : "#2563eb";
+                  return <Case titre="Watts visés" valeur={v.valeur} sous={v.texte} sousCoul={coul} coul={v.etat && v.etat !== "bon" ? "#d97706" : undefined} />;
+                })()}
                 {/* La cadence visée de l'étape (06/11, comme l'app) : verte dans les ±5 tr/min, orange sinon. */}
                 {(() => {
                   const vise = etat.etape?.cadence;
@@ -719,12 +725,16 @@ function HomeTrainer() {
                   const ok = etat.cad4s != null && Math.abs(etat.cad4s - vise) <= 5;
                   return <Case titre="Cadence · 3 s" valeur={etat.cad4s ?? "—"} sous={`vise ${vise} tr/min`} sousCoul={etat.cad4s == null ? "#2563eb" : ok ? "#059669" : "#d97706"} coul={etat.cad4s != null && !ok ? "#d97706" : undefined} />;
                 })()}
-                <Case titre="Cœur" valeur={etat.bpm ?? "—"} sous={zc ? zc.texte : "bpm"} sousCoul={zc?.coul} />
-                <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve != null ? undefined : "à mesurer"} />
+                {(() => {
+                  const cv = coeurVise(etat.etape, etat.bpm);
+                  if (!cv) return <Case titre="Cœur" valeur={etat.bpm ?? "—"} sous={zc ? zc.texte : "bpm"} sousCoul={zc?.coul} />;
+                  return <Case titre="Cœur" valeur={etat.bpm ?? "—"} sous={cv.texte} sousCoul={cv.bon == null ? "#2563eb" : cv.bon ? "#059669" : "#d97706"} coul={cv.bon === false ? "#d97706" : undefined} />;
+                })()}
               </div>
               <div className="flex gap-2">
                 <Case titre="Ce tour" valeur={<>{etat.tour.w ?? "—"}<span className="text-[13px] text-slate-400"> W</span></>} sous={`avant ${etat.tourPrec?.w ?? "—"} W`} />
                 <Case titre="Séance" valeur={resteSeance != null ? chrono(resteSeance) : chrono(etat.tTotal)} sous={`${resteSeance != null ? "restantes · " : ""}${km} km`} />
+                <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve != null ? undefined : "à mesurer"} />
               </div>
               {suite.length > 0 && (
                 <div className="rounded-[18px] bg-white border border-[#eef2f7] px-3.5 py-2.5 space-y-1">

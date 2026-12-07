@@ -16,3 +16,42 @@ export function moyenne(liste: Mesure[]): number | null {
 export function avecCadence(texte: string, cadence?: number | null): string {
   return cadence ? `${texte} · ${cadence} tr/min` : texte;
 }
+
+/** La tuile « Watts visés » : le chiffre à viser (ou la fourchette de l'étape) et, en mots simples,
+ *  où on en est avec les watts 3 s. `etat` vaut null tant qu'on n'a pas de mesure. */
+export function wattsVises(
+  etape: { cible: { type: string; min?: number; max?: number }; rampe?: unknown } | null | undefined,
+  cible: number | null,
+  ajust: number,
+  w3s: number | null,
+): { valeur: string; etat: "bon" | "haut" | "bas" | null; texte: string } | null {
+  if (!cible) return null;
+  // Étape pilotée au cœur : pas de watts à viser, l'app les règle.
+  if (etape?.cible.type === "bpm") return { valeur: "Au cœur", etat: null, texte: "watts réglés pour toi" };
+  let lo = cible, hi = cible, valeur = `${cible} W`;
+  const c = etape?.cible;
+  if (c?.type === "w" && !etape?.rampe && c.min != null && c.max != null && c.min !== c.max) {
+    lo = Math.round(c.min * ajust); hi = Math.round(c.max * ajust);
+    valeur = `${lo}-${hi} W`;
+  } else {
+    const tol = Math.max(5, cible * 0.04);
+    lo = cible - tol; hi = cible + tol;
+  }
+  if (w3s == null) return { valeur, etat: null, texte: "en route" };
+  if (w3s > hi) return { valeur, etat: "haut", texte: "un peu haut" };
+  if (w3s < lo) return { valeur, etat: "bas", texte: "un peu bas" };
+  return { valeur, etat: "bon", texte: "tu y es" };
+}
+
+/** La tuile « Cœur » quand l'étape a une cible de fréquence cardiaque : « vise 130-145 bpm », dedans ou non. */
+export function coeurVise(
+  etape: { cible: { type: string; min?: number; max?: number } } | null | undefined,
+  bpm: number | null,
+): { texte: string; bon: boolean | null } | null {
+  const c = etape?.cible;
+  if (c?.type !== "bpm" || c.min == null || c.max == null) return null;
+  const texte = `vise ${c.min === c.max ? c.min : `${c.min}-${c.max}`} bpm`;
+  if (bpm == null) return { texte, bon: null };
+  const lo = c.min === c.max ? c.min - 5 : c.min, hi = c.min === c.max ? c.max + 5 : c.max;
+  return { texte, bon: bpm >= lo && bpm <= hi };
+}

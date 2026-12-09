@@ -19,6 +19,10 @@ import DessinSeance, { useFtp } from "../../DessinSeance";
 import { lireDessin } from "../../dessin-seance";
 import { verdictSeance } from "../../verdict-seance";
 import SuiviSeance from "../../SuiviSeance";
+import Superposition from "../../Superposition";
+import { useCourbes, useReperes } from "../../AnalyseSeance";
+import { lectureDeSeance } from "../../sessionReading";
+import PanneauCourse from "./PanneauCourse";
 import { ResultatTest, ProgrammerTest } from "../../Tests";
 import { copierSemaine, dupliquerSeance, type Copie } from "../copie";
 
@@ -30,6 +34,7 @@ export type Seance = Record<string, any> & {
 
 export type Vue =
   | { quoi: "seance"; id: string }
+  | { quoi: "course"; id: string }
   | { quoi: "dupliquer"; id: string }
   | { quoi: "copier" }
   | null;
@@ -258,9 +263,15 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
     supabase.from("activites").select("id").eq("session_id", s.id).limit(1).then(({ data }) => { if (vivant) setActiviteDe(data?.length ? s.id : null); });
     return () => { vivant = false; };
   }, [s.id, s.strava_activity_id]);
-  const analysable = !!s.strava_activity_id || activiteDe === s.id;
+  // Une sortie du home-trainer n'a ni Strava ni montre : ses courbes suffisent (09/12/2026).
+  const courbes = useCourbes(s.id);
+  const analysable = !!s.strava_activity_id || activiteDe === s.id || !!courbes;
   const ftpAthlete = useFtp(s.user_id, s.sport);
-  const verdict = s.status === "valide" ? verdictSeance(s) : null;
+  const coupDOeil = !!courbes && s.sport !== "Muscu" && s.sport !== "Renfo" && (!!courbes.watts?.some((w) => w > 0) || !!courbes.hr?.some((b) => b > 0));
+  // L'effort est jugé par la même lecture que la page d'analyse (puissance, cardio ou allure) :
+  // le verdict ne la contredit jamais. Rien tant que les courbes ne sont pas chargées.
+  const reperes = useReperes(s.user_id);
+  const verdict = s.status === "valide" && courbes !== undefined && reperes.pret ? verdictSeance(s, lectureDeSeance(s, courbes, reperes.vma, reperes.ftp)) : null;
   const aDessin = !!s.workout_text && lireDessin(s.workout_text).length >= 2;
   const long = (s.planned_inter ?? "").length > 220;
   return (
@@ -275,6 +286,12 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
           {s.planned_hour ? <span className="text-slate-500">prévue {duree(s.planned_hour)}</span> : null}
         </div>
       </div>
+      {coupDOeil && (
+        <Link href={`/seance/${s.id}`} title="Voir toute l'analyse" className="block rounded-2xl border border-slate-200 bg-white p-3 hover:border-slate-300">
+          <div className="mb-1 text-[11px] font-extrabold uppercase tracking-wide text-blue-600">{aDessin ? "Prévu et fait" : "Sa sortie"}</div>
+          <Superposition compact soi={false} workoutText={s.workout_text} ftp={ftpAthlete} t={courbes!.t} watts={courbes!.watts} hr={courbes!.hr} />
+        </Link>
+      )}
       {verdict && (
         <section className={`rounded-2xl border p-3.5 ${verdict.ton === "ok" ? "border-green-200 bg-green-50" : "border-amber-200 bg-amber-50"}`}>
           <div className={`text-[15px] font-extrabold ${verdict.ton === "ok" ? "text-green-800" : "text-amber-800"}`}>{verdict.titre}</div>
@@ -305,7 +322,7 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
       )}
       {s.test && <ResultatTest sessionId={s.id} protocole={s.test} texte={s.planned_inter} faite={s.status === "valide"} />}
       <DemandeVsFait data={s} coachView />
-      {s.status === "valide" && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date} coach />}
+      {s.status === "valide" && courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date} coach dejaLa={!!courbes} />}
       <div className="flex gap-2">
         <button onClick={onDupliquer} className="flex-1 h-11 rounded-xl border border-slate-200 text-sm font-extrabold text-slate-800 hover:bg-slate-50 flex items-center justify-center gap-1.5"><Copy size={16} weight="bold" />Dupliquer</button>
         <Link href={`/seance/${s.id}`} className="flex-1 h-11 rounded-xl bg-slate-900 text-sm font-extrabold text-white hover:bg-slate-800 flex items-center justify-center gap-1.5">
@@ -424,12 +441,13 @@ function CopierSemaine({ athleteId, lundi, nb, onFait, onFermer }: { athleteId: 
   );
 }
 
-export default function Panneau({ vue, setVue, seances, jours, lundi, athleteId, onChange, onSupprimer, onCopie }: {
-  vue: Vue; setVue: (v: Vue) => void; seances: Seance[]; jours: string[]; lundi: string; athleteId: string;
+export default function Panneau({ vue, setVue, seances, courses = [], jours, lundi, athleteId, onChange, onSupprimer, onCopie }: {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  vue: Vue; setVue: (v: Vue) => void; seances: Seance[]; courses?: Record<string, any>[]; jours: string[]; lundi: string; athleteId: string;
   onChange: (s: Seance) => void; onSupprimer: (s: Seance) => void; onCopie: (c: Copie, texte: string) => void;
 }) {
   const [ext, setExt] = useState<Seance | null>(null);
-  const id = vue && vue.quoi !== "copier" ? vue.id : null;
+  const id = vue && (vue.quoi === "seance" || vue.quoi === "dupliquer") ? vue.id : null;
   const locale = id ? seances.find((x) => x.id === id) ?? null : null;
   // Une séance ouverte depuis l'accueil peut être hors de la semaine affichée.
   useEffect(() => {
@@ -454,7 +472,8 @@ export default function Panneau({ vue, setVue, seances, jours, lundi, athleteId,
         <Dupliquer s={s} retour={() => setVue({ quoi: "seance", id: s.id })} onFermer={fermer}
           onFait={(c, qui) => { onCopie(c, `Séance dupliquée pour ${pluriel(qui, "athlète")}`); setVue({ quoi: "seance", id: s.id }); }} />
       )}
-      {vue.quoi !== "copier" && !s && <div className="text-slate-400 font-semibold">Chargement…</div>}
+      {vue.quoi === "course" && <PanneauCourse id={vue.id} courses={courses} onFermer={fermer} />}
+      {(vue.quoi === "seance" || vue.quoi === "dupliquer") && !s && <div className="text-slate-400 font-semibold">Chargement…</div>}
     </div>
   );
 }

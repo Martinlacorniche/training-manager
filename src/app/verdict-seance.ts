@@ -52,8 +52,14 @@ export function effortFait(tiz: number[] | null | undefined): Effort | null {
 const effortPrevu = (v: string | null | undefined): Effort | null =>
   v === "basse" || v === "moyenne" || v === "haute" ? v : null;
 
-/** Null quand rien n'est comparable (pas de durée prévue, pas de zones). */
-export function verdictSeance(s: VerdictEntree): Verdict | null {
+/** La conformité de la carte de lecture (sessionReading.lectureDeSeance), si on l'a. */
+export type LectureEffort = { conformity: string } | null | undefined;
+
+/** Null quand rien n'est comparable (pas de durée prévue, pas de zones).
+ *  Avec la lecture de l'écran d'analyse (09/12/2026), c'est ELLE qui juge l'effort
+ *  (puissance, cardio ou allure, comme la carte de lecture) : le verdict du coach ne
+ *  la contredit plus. Sans verdict de la lecture, l'effort reste lu dans les zones FC. */
+export function verdictSeance(s: VerdictEntree, lecture?: LectureEffort): Verdict | null {
   const pastilles: Verdict["pastilles"] = [];
   let titre: string | null = null;
   let duree: Verdict["duree"] = null;
@@ -77,7 +83,18 @@ export function verdictSeance(s: VerdictEntree): Verdict | null {
 
   const p = effortPrevu(s.intensity);
   const f = effortFait(s.strava_time_in_zone);
-  if (p && f) {
+  const juge = lecture?.conformity;
+  if (juge === "ok" || juge === "trop_dur" || juge === "trop_facile") {
+    if (juge === "trop_dur") {
+      titre = titre ? `${titre}, plus intense` : "Plus intense que prévu";
+      pastilles.push({ texte: "Plus intense que prévu", ton: "ecart" });
+    } else if (juge === "trop_facile") {
+      titre = titre ? `${titre}, plus facile` : "Plus facile que prévu";
+      pastilles.push({ texte: "Plus facile que prévu", ton: "ecart" });
+    } else {
+      pastilles.push({ texte: "Effort au bon endroit", ton: "ok" });
+    }
+  } else if (p && f) {
     effort = { prevu: NOM_EFFORT[p], fait: NOM_EFFORT[f] };
     if (RANG[f] > RANG[p]) {
       titre = titre ? `${titre}, plus intense` : "Plus intense que prévu";

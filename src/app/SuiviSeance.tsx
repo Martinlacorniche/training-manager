@@ -31,7 +31,9 @@ function Carte({ titre, children }: { titre: string; children: React.ReactNode }
   );
 }
 
-export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false }: { sessionId: string; sport: string; rpe: number | null; date?: string | null; coach?: boolean }) {
+// dejaLa : la sortie est déjà là sans activité de montre (home-trainer de l'app ou du site,
+// courbes dans session_streams) : ni « pas encore arrivée », ni bouton pour la chercher (09/12/2026).
+export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false, dejaLa = false }: { sessionId: string; sport: string; rpe: number | null; date?: string | null; coach?: boolean; dejaLa?: boolean }) {
   const [recharge, setRecharge] = useState(0);
   const [cherche, setCherche] = useState<"non" | "en_cours" | "rien">("non");
   const [act, setAct] = useState<any | null>(null);
@@ -73,7 +75,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
   };
   const recente = !!date && (Date.now() - new Date(date + "T00:00:00").getTime()) / 86400000 <= 4 && new Date(date + "T00:00:00").getTime() <= Date.now();
   // Vu par le coach : rien à chercher de son côté, c'est la montre de l'athlète qui doit synchroniser.
-  const boutonChercher = !act && recente && coach ? (
+  const boutonChercher = dejaLa ? null : !act && recente && coach ? (
     <p className="text-sm font-semibold text-slate-500">Sa sortie n&apos;est pas encore arrivée de sa montre.</p>
   ) : !act && recente ? (
     <div className="bg-white rounded-2xl border border-slate-200 p-4 text-center space-y-2">
@@ -88,7 +90,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
   const dynamiques = series.some((s) => s.gct_ms != null);
   const ecart = rpe != null && attendu ? rpe - attendu.attendu : null;
 
-  if (!act && !attendu) return boutonChercher ?? (
+  if (!act && !attendu) return dejaLa ? null : boutonChercher ?? (
     <p className="text-sm text-slate-400 italic">Pas encore d&apos;activité reçue de la montre pour cette séance.</p>
   );
 

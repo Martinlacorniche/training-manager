@@ -70,21 +70,25 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
     if (sem && dayjs(sem).isValid()) setLundi(dayjs(sem).startOf("isoWeek").format("YYYY-MM-DD"));
     if (p.get("athlete")) setAthleteId(p.get("athlete"));
     if (p.get("seance")) setVueBrute({ quoi: "seance", id: p.get("seance")! });
+    else if (p.get("course")) setVueBrute({ quoi: "course", id: p.get("course")! });
   }, []);
   useEffect(() => { if (!athleteId && athletes.length) setAthleteId((athletes.find((a) => !a.moi) ?? athletes[0]).id_auth); }, [athletes, athleteId]);
   // Un autre athlète choisi dans le menu (la page reste montée) : on passe à sa semaine.
-  useEffect(() => { if (athleteDemande && athleteDemande !== athleteId) { setAthleteId(athleteDemande); setVueBrute(null); } }, [athleteDemande]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Au chargement (aucun athlète encore choisi), on ne ferme rien : un lien ?athlete=…&seance=…
+  // doit ouvrir la séance à droite. Le panneau ne se ferme que quand on CHANGE d'athlète.
+  useEffect(() => { if (athleteDemande && athleteDemande !== athleteId) { setAthleteId(athleteDemande); if (athleteId) setVueBrute(null); } }, [athleteDemande]); // eslint-disable-line react-hooks/exhaustive-deps
   // … et suit ce qu'on fait, sans recharger la page.
   useEffect(() => {
     if (!athleteId) return;
     const p = new URLSearchParams({ athlete: athleteId, semaine: lundi });
-    if (vue && vue.quoi !== "copier") p.set("seance", vue.id);
+    if (vue && (vue.quoi === "seance" || vue.quoi === "dupliquer")) p.set("seance", vue.id);
+    if (vue && vue.quoi === "course") p.set("course", vue.id);
     window.history.replaceState(null, "", `/coach/planning?${p}`);
     window.dispatchEvent(new Event("coque:athlete"));
   }, [athleteId, lundi, vue]);
   useEffect(() => {
     const id = viergeId.current;
-    if (!id || (vue && vue.quoi !== "copier" && vue.id === id)) return;
+    if (!id || (vue && (vue.quoi === "seance" || vue.quoi === "dupliquer") && vue.id === id)) return;
     viergeId.current = null;
     const s = seancesRef.current.find((x) => x.id === id);
     if (s && !s.title && !s.planned_inter && !s.planned_hour) {
@@ -364,7 +368,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
                         <div key={c.id} className="flex items-center gap-1.5 px-1 text-xs font-bold" style={{ color: ROSE }}><BabyCarriage size={15} />Suivi{c.heure ? ` · ${heureCourte(c.heure)}` : ""}</div>
                       ))}
                       {abs.map((a) => a.type === "competition" ? (
-                        <CarteCourse key={a.id} a={a} action={<button aria-label="Retirer" onClick={() => supprimerAbsence(a)} className="opacity-70 hover:opacity-100"><Trash size={14} /></button>} />
+                        <CarteCourse key={a.id} a={a} onClick={() => setVue({ quoi: "course", id: a.id })} action={<button aria-label="Retirer" onClick={(ev) => { ev.stopPropagation(); supprimerAbsence(a); }} className="opacity-70 hover:opacity-100"><Trash size={14} /></button>} />
                       ) : (
                         <div key={a.id} className="rounded-xl border border-slate-200 bg-slate-50 p-2.5 text-xs font-bold text-slate-500 flex items-start justify-between gap-1">
                           <span>Repos{a.comment ? <i className="block font-semibold">« {a.comment} »</i> : null}</span>
@@ -375,7 +379,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
                         <Draggable key={s.id} draggableId={s.id} index={i} isDragDisabled={s.status === "valide"} disableInteractiveElementBlocking>
                           {(d) => (
                             <div ref={d.innerRef} {...d.draggableProps} {...d.dragHandleProps}>
-                              <CarteSeance s={s} vu={vus.has(s.id)} ouverte={!!vue && vue.quoi !== "copier" && vue.id === s.id} onOuvrir={() => setVue({ quoi: "seance", id: s.id })} />
+                              <CarteSeance s={s} vu={vus.has(s.id)} ouverte={!!vue && (vue.quoi === "seance" || vue.quoi === "dupliquer") && vue.id === s.id} onOuvrir={() => setVue({ quoi: "seance", id: s.id })} />
                             </div>
                           )}
                         </Draggable>
@@ -396,7 +400,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
         <>
           <div className="xl:hidden fixed inset-0 z-30 bg-slate-900/30" onClick={() => setVue(null)} />
           <aside aria-label="Panneau" className="fixed xl:sticky right-0 top-0 z-40 xl:z-auto h-screen w-full sm:w-[440px] xl:w-[420px] shrink-0 bg-white border-l border-slate-200 shadow-[-8px_0_24px_rgba(15,23,42,0.06)]">
-            <Panneau vue={vue} setVue={setVue} seances={seances} jours={jours} lundi={lundi} athleteId={athlete.id_auth}
+            <Panneau vue={vue} setVue={setVue} seances={seances} courses={absences} jours={jours} lundi={lundi} athleteId={athlete.id_auth}
               onChange={(s) => setSeances((l) => (s.date >= jours[0] && s.date <= jours[6] ? l.map((x) => (x.id === s.id ? s : x)) : l.filter((x) => x.id !== s.id)))}
               onSupprimer={supprimer} onCopie={copieFaite} />
           </aside>

@@ -6,7 +6,8 @@ import "dayjs/locale/fr";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { supabase } from "@/lib/supabaseClient";
 import DemandeVsFait from "../../DemandeVsFait";
-import StravaMetrics from "../../StravaMetrics";
+import { AnalyseCourbes, AnalyseHaut, useCourbes } from "../../AnalyseSeance";
+import type { SessionType } from "../../sessionReading";
 import { ResultatTest } from "../../Tests";
 import SuiviSeance from "../../SuiviSeance";
 import ResultatTestPage, { useResultatPage } from "../../ResultatTestPage";
@@ -32,6 +33,15 @@ function Seance() {
   const pageTest = useResultatPage(s?.id, s?.test, s?.status === "valide");
   const [curieux, setCurieux] = useState(false);
   const ftpDessin = useFtp(s?.user_id, s?.sport);
+  // Les courbes (Strava, montre ou home-trainer) : c'est elles qui disent si la sortie est là,
+  // pas strava_activity_id (une sortie du home-trainer n'en a pas, 09/12/2026).
+  const courbes = useCourbes(s?.id);
+  const faite = !!s && (s.status === "valide" || !!courbes || !!s.strava_activity_id);
+  // t = null → on efface la correction et on repasse en déduction automatique (comme l'app).
+  const choisirType = async (t: SessionType | null) => {
+    setS((p: any) => (p ? { ...p, session_type: t } : p));
+    await supabase.from("sessions").update({ session_type: t }).eq("id", s.id);
+  };
 
   useEffect(() => {
     (async () => {
@@ -62,10 +72,12 @@ function Seance() {
             {/* Grand écran : l'analyse à gauche (8/12), ce qu'il en a dit et les consignes à droite (4/12). */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
+              {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
               {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026). */}
               {s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
-              <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} />
+              {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes} />}
+              <AnalyseCourbes sess={s} s={courbes} />
             </div>
             <div className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-6">
             {s.test && <ResultatTest sessionId={s.id} protocole={s.test} texte={s.planned_inter} faite={s.status === "valide"} />}
@@ -79,7 +91,6 @@ function Seance() {
             )}
             <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
               <DemandeVsFait data={s} coachView={coachView} />
-              <StravaMetrics data={s} />
               {s.athlete_comment && <p className="text-sm text-slate-600 italic">« {s.athlete_comment} »</p>}
             </section>
             </div>

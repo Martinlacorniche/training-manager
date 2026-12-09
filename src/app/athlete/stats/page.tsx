@@ -4,6 +4,7 @@
 // compare à soi-même. Même graphique que la page Équipe du coach.
 import { useCoque } from "../../Coque";
 import VolumeAnnee from "../../VolumeAnnee";
+import { MaForceSalle } from "../../ForceSalle";
 
 function MesChiffres() {
   const { moi } = useCoque();
@@ -15,6 +16,7 @@ function MesChiffres() {
         <p className="text-[15px] font-semibold text-slate-500">Ce que tu as fait, semaine après semaine. Ta forme et tes tests sont dans Progrès.</p>
       </header>
       <VolumeAnnee userId={moi.id} titre="Mon année" />
+      <MaForceSalle userId={moi.id} />
     </div>
   );
 }

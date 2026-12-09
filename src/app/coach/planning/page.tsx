@@ -23,6 +23,7 @@ import { creneauxCoach, heureCourte, ROSE } from "../../grossesse";
 import Panneau, { type Seance, type Vue } from "./Panneau";
 import { AjoutRapide, Bascule, CarteSeance, lireSaisie } from "./Cartes";
 import Equipe from "./Equipe";
+import { ForceSalleCoach } from "../../ForceSalle";
 import { annulerCopie, copierSemaine, type Copie } from "../copie";
 dayjs.locale("fr");
 dayjs.extend(isoWeek);
@@ -344,6 +345,8 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
             <b className="text-slate-800">Son bilan de la semaine</b>{bilanTexte ? ` · ${bilanTexte}` : ""}{bilan.comment ? <i> · « {bilan.comment} »</i> : null}
           </section>
         )}
+
+        <ForceSalleCoach userId={athlete.id_auth} />
 
         <DragDropContext onDragEnd={deplacer}>
           <section aria-label="Les 7 jours" className={`grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 ${panneauOuvert ? "xl:grid-cols-7" : "lg:grid-cols-7"} gap-2 flex-1`}>

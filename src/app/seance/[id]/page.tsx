@@ -15,6 +15,7 @@ import { ROSE, superposerAdaptees } from "../../grossesse";
 import DessinSeance, { useFtp } from "../../DessinSeance";
 import { lireDessin } from "../../dessin-seance";
 import { BilanSalle } from "../../ForceSalle";
+import CarteMuscles, { musclesDuChrono } from "../../CarteMuscles";
 
 dayjs.locale("fr");
 
@@ -61,7 +62,9 @@ function Seance() {
             {/* Grand écran : l'analyse à gauche (8/12), ce qu'il en a dit et les consignes à droite (4/12). */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
-              {s.salle && <BilanSalle salle={s.salle} coach={coachView} />}
+              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} />}
+              {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026). */}
+              {s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
               <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} />
             </div>
             <div className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-6">

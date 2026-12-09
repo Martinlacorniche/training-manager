@@ -8,6 +8,8 @@ import "dayjs/locale/fr";
 import { supabase } from "@/lib/supabaseClient";
 import { chargeVisee } from "./salle";
 import { NOMS_MOUVEMENTS } from "./mouvements-noms";
+import CarteMuscles from "./CarteMuscles";
+import { depuisSalle } from "./muscles";
 
 type Ligne = { mouvement: string; max_kg: number; source: string; maj: string };
 export const nomMouvement = (id: string) => { if (NOMS_MOUVEMENTS[id]) return NOMS_MOUVEMENTS[id]; const t = id.replace(/-/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -82,7 +84,7 @@ export function ForceSalleCoach({ userId }: { userId: string | undefined }) {
 type Serie = { mouvement?: string; nom?: string; kg: number; reps: number };
 
 /** « Ce que tu as soulevé » : séries par exercice, total soulevé, cœur. */
-export function BilanSalle({ salle, coach }: { salle: any; coach?: boolean }) {
+export function BilanSalle({ salle, coach, userId }: { salle: any; coach?: boolean; userId?: string | null }) {
   const series: Serie[] = Array.isArray(salle?.series) ? salle.series.filter((s: any) => s && s.kg >= 0 && s.reps > 0) : [];
   if (!series.length) return null;
   const groupes: { cle: string; nom: string; series: Serie[] }[] = [];
@@ -97,6 +99,7 @@ export function BilanSalle({ salle, coach }: { salle: any; coach?: boolean }) {
   const fcMoy = salle.fcMoy > 0 ? Math.round(salle.fcMoy) : null;
   const fcMax = salle.fcMax > 0 ? Math.round(salle.fcMax) : null;
   return (
+    <>
     <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
       <h3 className="font-bold text-slate-800">{coach ? "Ce qui a été soulevé" : "Ce que tu as soulevé"}</h3>
       {groupes.map((g) => (
@@ -112,5 +115,8 @@ export function BilanSalle({ salle, coach }: { salle: any; coach?: boolean }) {
         {fcMoy != null && <span className="rounded-xl bg-slate-100 px-2.5 py-1.5 text-sm font-extrabold text-slate-700">Cœur {fcMoy}{fcMax != null ? ` · max ${fcMax}` : ""} bpm</span>}
       </div>
     </section>
+    {/* Les muscles travaillés (09/12/2026) : chaque série faite compte. */}
+    <CarteMuscles score={depuisSalle(salle.series)} userId={userId} />
+    </>
   );
 }

@@ -19,7 +19,7 @@ const LIEN_MCP = "https://ngsportcoaching.com/mcp";
 type Bouton = { texte: string; valeur: string; genre?: "annuler" | "danger" | "principal" };
 type Dialogue = { titre: string; texte: string[]; boutons: Bouton[]; couleur: string; resolve: (v: string | null) => void };
 
-type Moi = { id_auth: string; coach_id: string | null; strava_athlete_id: string | number | null; partage_etat_coach: boolean | null; partage_informe_le: string | null; consentement_ia_le: string | null };
+type Moi = { id_auth: string; coach_id: string | null; strava_athlete_id: string | number | null; partage_etat_coach: boolean | null; partage_informe_le: string | null; consentement_ia_le: string | null; suunto_relie_le: string | null };
 
 function Reglages() {
   const router = useRouter();
@@ -47,7 +47,7 @@ function Reglages() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { router.push("/login"); return; }
     const [{ data: u }, { data: secret }, { data: m }] = await Promise.all([
-      supabase.from("users").select("id_auth, coach_id, strava_athlete_id:strava_athlete_id::text, partage_etat_coach, partage_informe_le, consentement_ia_le").eq("id_auth", session.user.id).single(),
+      supabase.from("users").select("id_auth, coach_id, strava_athlete_id:strava_athlete_id::text, partage_etat_coach, partage_informe_le, consentement_ia_le, suunto_relie_le").eq("id_auth", session.user.id).single(),
       supabase.rpc("intervals_est_connecte"),
       supabase.rpc("mcp_token_status"),
     ]);
@@ -60,7 +60,17 @@ function Reglages() {
     setIcu(!!secret);
     setMcp(Array.isArray(m) ? m[0] ?? null : m ?? null);
   }
-  useEffect(() => { charger(); }, []);
+  useEffect(() => {
+    charger();
+    // Retour de la page d'accord Suunto (suunto-oauth-callback).
+    const r = new URLSearchParams(window.location.search).get("suunto");
+    if (r) {
+      const raison = new URLSearchParams(window.location.search).get("reason");
+      setMessage(r === "success" ? "Ta Suunto est reliée : tes sorties et tes nuits arriveront toutes seules."
+        : raison === "athlete_taken" ? "Ce compte Suunto est déjà relié à un autre compte." : "La liaison avec Suunto a échoué, réessaie.");
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
 
   async function jeton() {
     const { data: { session } } = await supabase.auth.getSession();
@@ -136,6 +146,18 @@ function Reglages() {
     await supabase.from("users").update({ strava_athlete_id: null }).eq("id_auth", moi.id_auth);
     await charger();
   }
+  // Montre Suunto en direct (10/12/2026), comme dans l'app.
+  async function relierSuunto() {
+    const { data, error } = await supabase.functions.invoke("suunto-connect", { body: { web: true } });
+    if (error || !data?.url) { setMessage("La liaison avec Suunto a échoué, réessaie."); return; }
+    window.location.href = data.url;
+  }
+  async function delierSuunto() {
+    if (!(await confirmer("Délier ta Suunto ?", ["Tes sorties et tes nuits n'arriveront plus en direct de ta montre."], "Délier", "danger", "rose"))) return;
+    const { data, error } = await supabase.functions.invoke("suunto-connect", { body: { deconnecter: true } });
+    if (error || !data?.ok) { setMessage("Impossible de délier ta Suunto, réessaie."); return; }
+    await charger();
+  }
   async function enregistrerZones() {
     if (!moi || !zones) return;
     const z = zones.map((x) => Math.round(Number(x) || 0));
@@ -199,6 +221,15 @@ function Reglages() {
             {moi?.strava_athlete_id
               ? <button onClick={deconnecterStrava} className="text-sm font-bold text-rose-600 hover:underline">Déconnecter</button>
               : <button onClick={connecterStrava} className="rounded-lg bg-orange-600 px-4 py-2 text-sm font-bold text-white">Connecter Strava</button>}
+          </div>
+          <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div>
+              <p className="font-semibold text-slate-700">{moi?.suunto_relie_le ? "Ta Suunto est reliée" : "Montre Suunto"}</p>
+              <p className="text-sm text-slate-500">{moi?.suunto_relie_le ? "Tes sorties et tes nuits arrivent toutes seules" : "Tes sorties et tes nuits, en direct de ta montre"}</p>
+            </div>
+            {moi?.suunto_relie_le
+              ? <button onClick={delierSuunto} className="text-sm font-bold text-rose-600 hover:underline">Délier</button>
+              : <button onClick={relierSuunto} className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-bold text-white">Relier ma Suunto</button>}
           </div>
           {icu ? (
             <div className="flex items-center justify-between">

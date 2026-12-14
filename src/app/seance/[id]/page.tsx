@@ -74,8 +74,19 @@ function Seance() {
             <div className="xl:col-span-8 space-y-4 min-w-0">
               {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
               {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} />}
-              {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026). */}
-              {s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
+              {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
+                  Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}
+              {Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (
+                <>
+                  {s.chrono.fcMoy > 0 && (
+                    <div className="inline-flex items-center gap-1.5 rounded-xl bg-slate-100/90 px-3 py-1.5 text-[13.5px] font-extrabold text-slate-700">
+                      <span aria-hidden className="text-rose-600">♥</span>
+                      {`Cœur ${Math.round(s.chrono.fcMoy)}${s.chrono.fcMax > 0 ? ` · max ${Math.round(s.chrono.fcMax)}` : ""} bpm`}
+                    </div>
+                  )}
+                  <CarteMuscles score={musclesDuChrono(s.chrono.etapes.map((e: any) => ({ type: "work", label: e.label, cue: e.cue ?? null })))} userId={s.user_id} />
+                </>
+              ) : s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
               {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes} />}
               <AnalyseCourbes sess={s} s={courbes} />
             </div>

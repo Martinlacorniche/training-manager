@@ -58,12 +58,25 @@ export function voitures(tonnage: number): number | null {
 /** « 2026-12-09 » → « 9/12 ». */
 export const jourCourt = (d: string) => { const [, m, j] = d.split("-"); return `${Number(j)}/${Number(m)}`; };
 
-/** Ce que chaque muscle apporte quand on court (phrases validées par Martin le 15/12/2026). */
-export const POUR_COURIR: { zone: string; nom: string; role: string }[] = [
-  { zone: "fessiers", nom: "Fessiers", role: "ils poussent vers l'avant" },
-  { zone: "ischios", nom: "Arrière des cuisses", role: "il ramène la jambe" },
-  { zone: "quadriceps", nom: "Avant des cuisses", role: "il tient en descente" },
+/**
+ * Ce que chaque muscle apporte en course, à vélo et dans l'eau (phrases validées par Martin le
+ * 15/12/2026 : « on court, on fait du vélo, on nage »). Une ligne s'affiche si une de ses zones a travaillé.
+ */
+export const POUR_SPORTS: { zones: string[]; nom: string; role: string }[] = [
+  { zones: ["fessiers"], nom: "Fessiers", role: "ils poussent, en courant comme en pédalant" },
+  { zones: ["ischios"], nom: "Arrière des cuisses", role: "il ramène la jambe en courant, et remonte la pédale" },
+  { zones: ["quadriceps"], nom: "Avant des cuisses", role: "il appuie sur la pédale et tient en descente" },
+  { zones: ["mollets"], nom: "Mollets", role: "ils font rebondir le pied et finissent le coup de pédale" },
+  { zones: ["dos", "epaules"], nom: "Dos et épaules", role: "ils tirent l'eau en nageant" },
+  { zones: ["abdos", "obliques"], nom: "Ventre et côtés", role: "ils gardent le buste droit en course, sur le vélo et dans l'eau" },
+  { zones: ["lombaires"], nom: "Bas du dos", role: "il tient la posture quand la sortie est longue" },
 ];
+
+/** Les lignes « Pour tes sports » des zones travaillées, les plus travaillées d'abord. */
+export function pourSports(niveaux: Record<string, number>): { nom: string; role: string; niveau: number }[] {
+  return POUR_SPORTS.map((l) => ({ nom: l.nom, role: l.role, niveau: Math.max(0, ...l.zones.map((z) => niveaux[z] ?? 0)) }))
+    .filter((l) => l.niveau > 0).sort((a, b) => b.niveau - a.niveau);
+}
 
 /** Une série d'essai de charge : écrite sans charge prévue (le petit test d'un exercice nouveau). */
 const estEssai = (s: Serie) => s.kgPrevu === null;
@@ -162,7 +175,7 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
   const repsMoy = exos.length ? exos.reduce((a, e) => a + e.reps, 0) / exos.length : null;
   const t = sansAccent(`${titre ?? ""} ${plan ?? ""}`);
   const force = /\bforce\b/.test(t) || (repsMoy != null && repsMoy <= 6);
-  const but = force ? (/jambe|cuisse|fessier|mollet/.test(t) ? "Des jambes plus fortes, c'est moins d'effort à chaque foulée." : "Plus de force, c'est moins d'effort à chaque foulée.") : null;
+  const but = force ? (/jambe|cuisse|fessier|mollet/.test(t) ? "Des jambes plus fortes, c'est moins d'effort à chaque foulée et à chaque coup de pédale." : "Plus de force, c'est moins d'effort à chaque foulée et à chaque coup de pédale.") : null;
 
   return { lignes: ordre, dose, but };
 }

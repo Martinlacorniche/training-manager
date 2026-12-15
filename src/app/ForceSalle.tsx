@@ -10,7 +10,7 @@ import { chargeVisee } from "./salle";
 import { NOMS_MOUVEMENTS } from "./mouvements-noms";
 import CarteMuscles from "./CarteMuscles";
 import { depuisSalle } from "./muscles";
-import { bilanSalle, voitures, jourCourt, POUR_COURIR, type SeanceAvant, type LigneBilan, type Carre } from "./salle-bilan";
+import { bilanSalle, voitures, jourCourt, pourSports, type SeanceAvant, type LigneBilan, type Carre } from "./salle-bilan";
 import { niveauxMuscles } from "./muscles";
 import { resoudreLabel } from "./mouvements-resolution";
 
@@ -137,7 +137,7 @@ function LigneMachineSalle({ l, rang0 }: { l: LigneBilan; rang0: number }) {
 }
 
 /** « La dose du jour » (15/12/2026), pendant de components/BilanSalle.tsx de l'app. Phrases sans « tu » : même vue pour le coach. */
-export function BilanSalle({ salle, userId, date, plan, titre }: { salle: any; coach?: boolean; userId?: string | null; date?: string | null; plan?: string | null; titre?: string | null }) {
+export function BilanSalle({ salle, coach, userId, date, plan, titre }: { salle: any; coach?: boolean; userId?: string | null; date?: string | null; plan?: string | null; titre?: string | null }) {
   const [avant, setAvant] = useState<SeanceAvant[]>([]);
   useEffect(() => {
     if (!userId || !date) return;
@@ -153,7 +153,7 @@ export function BilanSalle({ salle, userId, date, plan, titre }: { salle: any; c
   b.lignes = b.lignes.map((l) => ({ ...l, nom: l.series[0]?.nom || (l.series.length ? nomMouvement(l.cle) : l.nom) }));
   const score = depuisSalle(series);
   const niveaux = niveauxMuscles(score) as Record<string, number>;
-  const courir = POUR_COURIR.filter((z) => niveaux[z.zone] > 0).sort((x, y) => niveaux[y.zone] - niveaux[x.zone]);
+  const courir = pourSports(niveaux);
   const tonnage = Number.isFinite(salle.tonnage) ? Number(salle.tonnage) : Math.round(series.reduce((a, s) => a + s.kg * s.reps, 0));
   const nbV = voitures(tonnage);
   const fcMoy = salle.fcMoy > 0 ? Math.round(salle.fcMoy) : null;
@@ -192,14 +192,14 @@ export function BilanSalle({ salle, userId, date, plan, titre }: { salle: any; c
         <p className="text-sm font-semibold text-slate-600">L&apos;app retient ces charges et s&apos;en sert pour proposer les prochaines.</p>
       </div>
     </section>
-    {/* Les muscles travaillés (09/12/2026), et ce qu'ils font pour courir (15/12/2026). */}
+    {/* Les muscles travaillés (09/12/2026), et ce qu'ils apportent en course, à vélo et dans l'eau (15/12/2026). */}
     <CarteMuscles score={score} userId={userId} />
     {courir.length ? (
       <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-        <p className="text-xs font-extrabold tracking-wider text-slate-500">POUR COURIR</p>
+        <p className="text-xs font-extrabold tracking-wider text-slate-500">{coach ? "POUR SES SPORTS" : "POUR TES SPORTS"}</p>
         {courir.map((z) => (
-          <p key={z.zone} className="flex items-center gap-2.5 text-sm font-semibold text-slate-600">
-            <span className="inline-block w-3 h-3 rounded" style={{ background: NIVEAU_FOND[niveaux[z.zone]] }} />
+          <p key={z.nom} className="flex items-center gap-2.5 text-sm font-semibold text-slate-600">
+            <span className="inline-block w-3 h-3 rounded" style={{ background: NIVEAU_FOND[z.niveau] }} />
             <span><b className="font-black text-slate-800">{z.nom}</b> : {z.role}</span>
           </p>
         ))}

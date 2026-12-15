@@ -73,7 +73,7 @@ function Seance() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
               {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
-              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} />}
+              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} plan={s.planned_inter} titre={s.title} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
                   Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}
               {Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (
@@ -87,7 +87,7 @@ function Seance() {
                   <CarteMuscles score={musclesDuChrono(s.chrono.etapes.map((e: any) => ({ type: "work", label: e.label, cue: e.cue ?? null })))} userId={s.user_id} />
                 </>
               ) : s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
-              {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes} />}
+              {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes || !!s.salle || !!s.chrono} />}
               <AnalyseCourbes sess={s} s={courbes} />
             </div>
             <div className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-6">

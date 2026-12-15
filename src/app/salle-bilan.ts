@@ -1,17 +1,50 @@
 // ─────────────────────────────────────────────────────────────────────────
 // Le bilan d'une séance salle en mots simples (15/12/2026, Martin : « je suis nul
-// à la salle, faut reformuler la séance et les progressions »).
-// Machine par machine : la charge du jour, comparée à la DERNIÈRE séance sur la même
-// machine (jamais aux autres, pas de record). Une baisse ne se commente pas.
+// à la salle, faut reformuler la séance et les progressions »). « La dose du jour » :
+// ce que le coach a prévu (sessions.planned_inter) contre ce qui a été fait
+// (sessions.salle.series), machine par machine, à quoi ça sert pour courir.
+// Comparaison avec la DERNIÈRE séance sur la même machine seulement (jamais aux
+// autres, pas de record) ; une baisse ne se commente pas.
+// Copie identique de l'app (App-Coach lib/salle-bilan.ts).
 // ─────────────────────────────────────────────────────────────────────────
+import { lireSeanceSalle, sansAccent } from "./salle";
 
-type Serie = { mouvement?: string; nom?: string; kg: number; reps: number };
+type Serie = { mouvement?: string; nom?: string; kg: number; reps: number; kgPrevu?: number | null };
 export type SeanceAvant = { date: string; series: Serie[] };
 export type Sens = "monte" | "pareil" | "baisse" | "premiere";
-export type LigneBilan = { cle: string; nom: string; kg: number; series: Serie[]; avant: { date: string; kg: number } | null; sens: Sens };
+/** Un carré de la dose : la série prévue faite, une série pour monter en charge, une en plus, une pas faite. */
+export type Carre = "fait" | "montee" | "plus" | "vide";
+
+export type LigneBilan = {
+  cle: string;
+  nom: string;
+  /** La charge la plus lourde de la séance sur cette machine. */
+  kg: number;
+  series: Serie[];
+  /** Ce que le coach a prévu (null : machine faite hors du plan). */
+  prevu: { series: number; reps: number; parJambe: boolean } | null;
+  /** Les séries qui comptent dans la dose (les essais de charge remplacent des séries). */
+  faites: number;
+  carres: Carre[];
+  /** Exercice nouveau : les essais de charge, en escalier (kg dans l'ordre). */
+  essais: number[];
+  /** « Monté de 85 à 90 kg en cours de route » : la première charge de travail, si plus légère. */
+  departKg: number | null;
+  avant: { date: string; kg: number } | null;
+  sens: Sens;
+};
+
+export type Bilan = {
+  lignes: LigneBilan[];
+  /** null : pas de séance écrite lisible, donc pas de dose à comparer. */
+  dose: { faites: number; prevues: number; verdict: string; detail: string } | null;
+  /** « Des jambes plus fortes, c'est moins d'effort à chaque foulée. » */
+  but: string | null;
+};
 
 const cleDe = (s: Serie) => s.mouvement || s.nom || "?";
 const valides = (l: unknown): Serie[] => (Array.isArray(l) ? l.filter((s: any) => s && s.kg >= 0 && s.reps > 0) : []);
+const mots = (t: string) => new Set(sansAccent(t).split(/[^a-z0-9]+/).filter((m) => m.length >= 4));
 
 /** Le poids d'une voiture, pour donner une image du total soulevé. */
 const VOITURE_KG = 1200;
@@ -25,20 +58,81 @@ export function voitures(tonnage: number): number | null {
 /** « 2026-12-09 » → « 9/12 ». */
 export const jourCourt = (d: string) => { const [, m, j] = d.split("-"); return `${Number(j)}/${Number(m)}`; };
 
+/** Ce que chaque muscle apporte quand on court (phrases validées par Martin le 15/12/2026). */
+export const POUR_COURIR: { zone: string; nom: string; role: string }[] = [
+  { zone: "fessiers", nom: "Fessiers", role: "ils poussent vers l'avant" },
+  { zone: "ischios", nom: "Arrière des cuisses", role: "il ramène la jambe" },
+  { zone: "quadriceps", nom: "Avant des cuisses", role: "il tient en descente" },
+];
+
+/** Une série d'essai de charge : écrite sans charge prévue (le petit test d'un exercice nouveau). */
+const estEssai = (s: Serie) => s.kgPrevu === null;
+
 /**
- * Les lignes du bilan, dans l'ordre où les machines ont été faites.
+ * Le bilan. `idDe` rend l'identifiant du mouvement d'après l'intitulé du coach (app : mouvementPour,
+ * site : resoudreLabel) ; à défaut, on rapproche par les mots des noms.
  * `avant` : les séances salle d'avant, de la plus récente à la plus ancienne.
  */
-export function bilanSalle(series: unknown, avant: SeanceAvant[]): LigneBilan[] {
-  const out: LigneBilan[] = [];
+export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string | null, titre?: string | null,
+  idDe?: (nom: string) => string | null | undefined): Bilan {
+  const lignes: LigneBilan[] = [];
   for (const s of valides(series)) {
     const cle = cleDe(s);
-    let l = out.find((x) => x.cle === cle);
-    if (!l) { l = { cle, nom: s.nom || s.mouvement || "Exercice", kg: 0, series: [], avant: null, sens: "premiere" }; out.push(l); }
+    let l = lignes.find((x) => x.cle === cle);
+    if (!l) { l = { cle, nom: s.nom || s.mouvement || "Exercice", kg: 0, series: [], prevu: null, faites: 0, carres: [], essais: [], departKg: null, avant: null, sens: "premiere" }; lignes.push(l); }
     l.series.push(s);
     l.kg = Math.max(l.kg, s.kg);
   }
-  for (const l of out) {
+
+  // Le plan du coach, rapproché des machines faites.
+  const exos = lireSeanceSalle(plan);
+  const prises = new Set<string>();
+  const ordre: LigneBilan[] = [];
+  for (const ex of exos) {
+    const id = idDe?.(ex.nom) ?? null;
+    let l = id ? lignes.find((x) => x.cle === id && !prises.has(x.cle)) : undefined;
+    if (!l) {
+      const m = mots(ex.nom);
+      let mieux = 0;
+      for (const x of lignes) {
+        if (prises.has(x.cle)) continue;
+        const n = [...mots(`${x.nom} ${x.cle.replace(/-/g, " ")}`)].filter((w) => m.has(w)).length;
+        if (n > mieux) { mieux = n; l = x; }
+      }
+    }
+    const prevu = { series: ex.series, reps: ex.reps, parJambe: ex.parJambe };
+    if (l) { prises.add(l.cle); l.prevu = prevu; ordre.push(l); }
+    else ordre.push({ cle: `pas-fait-${ordre.length}`, nom: ex.nom, kg: 0, series: [], prevu, faites: 0, carres: Array(ex.series).fill("vide"), essais: [], departKg: null, avant: null, sens: "premiere" });
+  }
+  // Les machines faites hors du plan, à la fin, dans l'ordre où elles ont été faites.
+  for (const l of lignes) if (!prises.has(l.cle)) ordre.push(l);
+
+  for (const l of ordre) {
+    if (!l.series.length) continue;
+    const essais = l.series.filter(estEssai);
+    const travail = l.series.filter((s) => !estEssai(s));
+    l.essais = essais.map((s) => s.kg);
+    // Les premières séries nettement plus légères que la charge du jour : c'était pour monter.
+    const lourd = Math.max(0, ...travail.map((s) => s.kg));
+    let k = 0;
+    while (k < travail.length - 1 && travail[k].kg < lourd * 0.9) k++;
+    // Exercice nouveau : la montée qui suit les essais fait partie du même escalier.
+    if (essais.length && k) { l.essais.push(...travail.slice(0, k).map((s) => s.kg)); }
+    const montees = essais.length ? 0 : k;
+    const prevues = l.prevu?.series ?? 0;
+    // Les essais remplacent des séries (15/12/2026, Martin : « pour pas doubler et blesser »).
+    const parEssais = Math.min(prevues, essais.length);
+    const dose = travail.length - k;
+    l.faites = Math.min(prevues, parEssais + dose);
+    const plus = Math.max(0, parEssais + dose - prevues);
+    l.carres = [
+      ...Array(montees).fill("montee"),
+      ...Array(Math.max(0, l.faites - parEssais)).fill("fait"),
+      ...Array(plus).fill("plus"),
+      ...Array(Math.max(0, prevues - l.faites)).fill("vide"),
+    ];
+    const premiere = travail[k]?.kg;
+    l.departKg = premiere != null && premiere < lourd ? premiere : null;
     for (const a of avant) {
       const ss = valides(a.series).filter((s) => cleDe(s) === l.cle);
       if (!ss.length) continue;
@@ -48,5 +142,27 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[]): LigneBilan[] 
       break;
     }
   }
-  return out;
+
+  let dose: Bilan["dose"] = null;
+  if (exos.length) {
+    const prevues = exos.reduce((a, e) => a + e.series, 0);
+    const faites = ordre.reduce((a, l) => a + (l.prevu ? l.faites : 0), 0);
+    const entieres = ordre.filter((l) => l.prevu && l.faites >= l.prevu.series).length;
+    const restees = ordre.filter((l) => l.prevu && l.faites === 0).length;
+    const verdict = faites >= prevues ? "Toute la dose est faite"
+      : faites / prevues >= 0.6 ? "Le gros est fait"
+      : faites > 0 ? "Une partie est faite" : "Pas encore commencé";
+    const m = (n: number) => `${n} machine${n > 1 ? "s" : ""}`;
+    const detail = faites >= prevues ? "Chaque machine a eu toutes ses séries."
+      : [entieres ? `${m(entieres)} faite${entieres > 1 ? "s" : ""} en entier.` : "", restees ? `${m(restees)} restée${restees > 1 ? "s" : ""} de côté.` : ""].filter(Boolean).join(" ") || "Des séries manquent ici et là.";
+    dose = { faites, prevues, verdict, detail };
+  }
+
+  // À quoi ça sert : seulement pour une séance de force (peu de répétitions, lourd).
+  const repsMoy = exos.length ? exos.reduce((a, e) => a + e.reps, 0) / exos.length : null;
+  const t = sansAccent(`${titre ?? ""} ${plan ?? ""}`);
+  const force = /\bforce\b/.test(t) || (repsMoy != null && repsMoy <= 6);
+  const but = force ? (/jambe|cuisse|fessier|mollet/.test(t) ? "Des jambes plus fortes, c'est moins d'effort à chaque foulée." : "Plus de force, c'est moins d'effort à chaque foulée.") : null;
+
+  return { lignes: ordre, dose, but };
 }

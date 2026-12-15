@@ -73,7 +73,7 @@ function Seance() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
               {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
-              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} />}
+              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
                   Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}
               {Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (

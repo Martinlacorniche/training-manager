@@ -13,6 +13,7 @@ import { depuisSalle } from "./muscles";
 import { bilanSalle, voitures, jourCourt, pourSports, type SeanceAvant, type LigneBilan, type Carre } from "./salle-bilan";
 import { niveauxMuscles } from "./muscles";
 import { resoudreLabel } from "./mouvements-resolution";
+import CoeurSeance from "./CoeurSeance";
 
 type Ligne = { mouvement: string; max_kg: number; source: string; maj: string };
 export const nomMouvement = (id: string) => { if (NOMS_MOUVEMENTS[id]) return NOMS_MOUVEMENTS[id]; const t = id.replace(/-/g, " "); return t.charAt(0).toUpperCase() + t.slice(1); };
@@ -97,16 +98,15 @@ function CarreSalle({ genre, rang, petit }: { genre: Carre; rang: number; petit?
   return <span className={`inline-block rounded-md ${taille} ${style} ${genre === "vide" ? "" : "carre-salle"}`} style={{ animationDelay: `${120 + rang * 70}ms` }} />;
 }
 
-function LigneMachineSalle({ l, rang0 }: { l: LigneBilan; rang0: number }) {
-  const [ouvert, setOuvert] = useState(false);
+function LigneMachineSalle({ l, rang0, ouvert }: { l: LigneBilan; rang0: number; ouvert: boolean }) {
   const plus = l.carres.filter((c) => c === "plus").length;
   const montees = l.carres.filter((c) => c === "montee").length;
   const fait = l.series.length > 0;
   const m: { t: string; c?: string }[] = [];
   if (!fait) m.push({ t: "Pas fait cette fois." });
   else if (l.essais.length) {
-    m.push({ t: "Nouveau. ", c: "text-orange-600" }, { t: `Charge cherchée marche après marche : c'est ${nbKg(l.kg)} kg.` });
-    if (l.prevu) m.push({ t: ` Les essais comptent dans la dose (${l.faites} sur ${l.prevu.series}).` });
+    m.push({ t: "Nouveau. ", c: "text-orange-600" }, { t: `Charge trouvée : ${nbKg(l.kg)} kg.` });
+    if (l.prevu) m.push({ t: ` ${l.faites} sur ${l.prevu.series}`, c: l.faites >= l.prevu.series ? "text-green-600" : "text-slate-800" }, { t: plus ? `, et ${plus} en plus.` : "." });
   } else {
     if (l.prevu) m.push({ t: `${l.faites} sur ${l.prevu.series}`, c: l.faites >= l.prevu.series ? "text-green-600" : "text-slate-800" }, { t: plus ? `, et ${plus} en plus.` : "." });
     if (montees) m.push({ t: ` ${montees === 1 ? "La première, plus légère, c'était" : `Les ${montees} premières, plus légères, c'était`} pour monter.` });
@@ -130,8 +130,7 @@ function LigneMachineSalle({ l, rang0 }: { l: LigneBilan; rang0: number }) {
       ) : null}
       {l.carres.length ? <div className="flex flex-wrap gap-1.5 items-center">{l.carres.map((c, i) => <CarreSalle key={i} genre={c} rang={rang0 + i} />)}</div> : null}
       <p className="text-sm font-semibold text-slate-600">{m.map((x, i) => <span key={i} className={x.c ? `${x.c} font-black` : ""}>{x.t}</span>)}</p>
-      {fait ? <button onClick={() => setOuvert((o) => !o)} className="text-[13px] font-extrabold text-blue-600">{ouvert ? "‹ cacher les séries" : `› voir ${l.essais.length ? "les essais et les séries" : "les séries"}`}</button> : null}
-      {ouvert ? <p className="text-xs font-semibold text-slate-400">{detailSeries(l.series)}</p> : null}
+      {ouvert && fait ? <p className="text-xs font-semibold text-slate-400">{detailSeries(l.series)}</p> : null}
     </div>
   );
 }
@@ -139,6 +138,7 @@ function LigneMachineSalle({ l, rang0 }: { l: LigneBilan; rang0: number }) {
 /** « La dose du jour » (15/12/2026), pendant de components/BilanSalle.tsx de l'app. Phrases sans « tu » : même vue pour le coach. */
 export function BilanSalle({ salle, coach, userId, date, plan, titre }: { salle: any; coach?: boolean; userId?: string | null; date?: string | null; plan?: string | null; titre?: string | null }) {
   const [avant, setAvant] = useState<SeanceAvant[]>([]);
+  const [ouvert, setOuvert] = useState(false);
   useEffect(() => {
     if (!userId || !date) return;
     let vivant = true;
@@ -186,12 +186,15 @@ export function BilanSalle({ salle, coach, userId, date, plan, titre }: { salle:
     </section>
     <section className="bg-white rounded-2xl border border-slate-200 p-4">
       <h3 className="font-bold text-slate-800 mb-1">Machine par machine</h3>
-      {b.lignes.map((l) => { const r = rangLigne; rangLigne += l.carres.length; return <LigneMachineSalle key={l.cle} l={l} rang0={r} />; })}
+      {b.lignes.some((l) => l.essais.length) && <p className="text-[13px] font-semibold text-slate-600 mb-1"><b className="text-orange-600 font-black">En orange</b>, les essais pour trouver la charge d&apos;une machine nouvelle : ils comptent comme des séries.</p>}
+      {b.lignes.map((l) => { const r = rangLigne; rangLigne += l.carres.length; return <LigneMachineSalle key={l.cle} l={l} rang0={r} ouvert={ouvert} />; })}
+      <button onClick={() => setOuvert((o) => !o)} className="py-2 text-[13.5px] font-extrabold text-blue-600">{ouvert ? "‹ Cacher le détail des séries" : "› Voir le détail des séries"}</button>
       <div className="border-t border-slate-100 pt-2.5">
         <p className="text-sm font-extrabold text-slate-800">La prochaine fois</p>
         <p className="text-sm font-semibold text-slate-600">L&apos;app retient ces charges et s&apos;en sert pour proposer les prochaines.</p>
       </div>
     </section>
+    {Array.isArray(salle.fc) && <CoeurSeance piste={salle.fc} debut={salle.debut} marques={salle.series.map((x: any) => ({ fin: x.fin })).filter((m: any) => m.fin > 0)} userId={userId} />}
     {/* Les muscles travaillés (09/12/2026), et ce qu'ils apportent en course, à vélo et dans l'eau (15/12/2026). */}
     <CarteMuscles score={score} userId={userId} />
     {courir.length ? (

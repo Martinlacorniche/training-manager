@@ -140,7 +140,7 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
     const plus = Math.max(0, parEssais + dose - prevues);
     l.carres = [
       ...Array(montees).fill("montee"),
-      ...Array(Math.max(0, l.faites - parEssais)).fill("fait"),
+      ...Array(l.faites).fill("fait"),
       ...Array(plus).fill("plus"),
       ...Array(Math.max(0, prevues - l.faites)).fill("vide"),
     ];

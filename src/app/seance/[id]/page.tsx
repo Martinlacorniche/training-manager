@@ -18,6 +18,7 @@ import { lireDessin } from "../../dessin-seance";
 import { BilanSalle } from "../../ForceSalle";
 import BilanChrono from "../../BilanChrono";
 import CarteMuscles, { musclesDuChrono } from "../../CarteMuscles";
+import { lectureHtCapteur, lireHtCapteur } from "../../ht-capteur";
 
 dayjs.locale("fr");
 
@@ -74,6 +75,17 @@ function Seance() {
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
               {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
+              {/* Home-trainer contre capteur de puissance (17/12/2026), écrit par l'app à la fin de la sortie. */}
+              {s.sport === "Vélo" && lireHtCapteur(s.ht_capteur) && (() => {
+                const c = lireHtCapteur(s.ht_capteur)!;
+                return (
+                  <section className="bg-white rounded-2xl border border-slate-200 p-4">
+                    <h3 className="font-bold text-slate-800 mb-1">Home-trainer et capteur</h3>
+                    <p className="text-sm text-slate-500 font-semibold">Capteur <span className="text-slate-800 font-extrabold">{c.capteur} W</span> · Home-trainer <span className="text-slate-800 font-extrabold">{c.ht} W</span></p>
+                    <p className="text-sm text-slate-500 font-semibold mt-1">{lectureHtCapteur(c, coachView).phrase}</p>
+                  </section>
+                );
+              })()}
               {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} plan={s.planned_inter} titre={s.title} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
                   Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}

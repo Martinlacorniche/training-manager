@@ -43,7 +43,7 @@ export function CarteSeance({ s, ouverte, onOuvrir, vu }: { s: Seance; ouverte: 
       {(s.rpe != null || s.athlete_comment) && (
         <span className={`text-xs leading-snug ${alerte === "douleur" ? "text-red-700 font-semibold" : "text-slate-600"}`}>
           {s.rpe != null && <b className="not-italic">{s.rpe}/10 </b>}
-          {s.athlete_comment && <i className="line-clamp-3">« {s.athlete_comment} »</i>}
+          {s.athlete_comment && <i className="line-clamp-3 [overflow-wrap:anywhere]">« {s.athlete_comment} »</i>}
           {vu && <span className="block text-[11px] font-bold text-green-600 not-italic">✓ vu</span>}
         </span>
       )}

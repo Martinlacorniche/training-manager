@@ -254,7 +254,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
           <div className="flex-1 min-w-[220px]">
             <h1 className="text-[26px] font-extrabold leading-tight">{athlete.moi ? "Mon planning" : athlete.name}</h1>
             <p className="text-sm font-semibold text-slate-500 mt-0.5 flex flex-wrap gap-x-2">
-              {phrase && <span className="font-extrabold" style={{ color: couleurPhrase === "#cbd5e1" ? "#64748b" : couleurPhrase }}>{phrase}</span>}
+              {phrase && <span className="font-extrabold [overflow-wrap:anywhere]" style={{ color: couleurPhrase === "#cbd5e1" ? "#64748b" : couleurPhrase }}>{phrase}</span>}
               {prochaineCourse && <span>{phrase ? "· " : ""}{prochaineCourse}</span>}
             </p>
           </div>

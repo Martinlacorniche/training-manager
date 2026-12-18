@@ -254,7 +254,7 @@ function Accueil() {
                 </span>
                 <Link href={lien(a.id_auth)} className="text-sm font-semibold min-w-0 flex items-center gap-2 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-blue-600" style={{ color: a.moi ? "#64748b" : couleur === "#cbd5e1" ? "#64748b" : couleur }}>
                   {!a.moi && <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ background: couleur }} />}
-                  <span className="line-clamp-2">{phrase}</span>
+                  <span className="line-clamp-2 [overflow-wrap:anywhere]">{phrase}</span>
                 </Link>
               </div>
             );
@@ -304,7 +304,7 @@ function Accueil() {
             {aRegarder.map((x) => (
               <Link key={x.cle} href={x.href} className={`block rounded-xl px-3 py-2.5 ${x.ton === "rouge" ? "bg-rose-50" : "bg-amber-50"} hover:brightness-95`}>
                 <span className="block text-sm font-extrabold text-slate-800 first-letter:uppercase">{x.titre}</span>
-                <span className={`block text-sm font-semibold ${x.ton === "rouge" ? "text-red-800" : "text-amber-800"}`}>{x.texte}</span>
+                <span className={`block text-sm font-semibold line-clamp-3 [overflow-wrap:anywhere] ${x.ton === "rouge" ? "text-red-800" : "text-amber-800"}`}>{x.texte}</span>
               </Link>
             ))}
           </section>
@@ -322,7 +322,7 @@ function Accueil() {
                   <Avatar id={x.uid} nom={athletes.find((a) => a.id_auth === x.uid)?.name} taille={30} />
                   <Link href={lien(x.uid, x.date, x.objet === "seance" ? x.id : undefined)} className="flex-1 min-w-0">
                     <span className="block text-[13px] font-extrabold text-slate-800">{nom(x.uid)} · <span className="text-slate-500">{x.sous}</span></span>
-                    <span className="block text-sm italic text-slate-600 line-clamp-3">« {x.texte} »</span>
+                    <span className="block text-sm italic text-slate-600 line-clamp-3 [overflow-wrap:anywhere]">« {x.texte} »</span>
                   </Link>
                   {vu
                     ? <span className="self-center text-[13px] font-extrabold text-green-600 flex items-center gap-1"><Check size={13} weight="bold" />Vu</span>

@@ -107,7 +107,7 @@ function Seance() {
             )}
             <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
               <DemandeVsFait data={s} coachView={coachView} />
-              {s.athlete_comment && <p className="text-sm text-slate-600 italic">« {s.athlete_comment} »</p>}
+              {s.athlete_comment && <p className="text-sm text-slate-600 italic [overflow-wrap:anywhere]">« {s.athlete_comment} »</p>}
             </section>
             </div>
             </div>

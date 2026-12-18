@@ -317,7 +317,7 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
         <section className="rounded-2xl bg-blue-50 p-4 space-y-1">
           <div className="text-[11px] font-extrabold tracking-wider text-blue-700">CE QU&apos;IL EN A DIT</div>
           {s.rpe != null && <div className="text-sm font-extrabold text-slate-800">Ressenti {s.rpe}/10</div>}
-          {s.athlete_comment && <p className="text-[15px] italic text-slate-700">« {s.athlete_comment} »</p>}
+          {s.athlete_comment && <p className="text-[15px] italic text-slate-700 [overflow-wrap:anywhere]">« {s.athlete_comment} »</p>}
         </section>
       )}
       {s.test && <ResultatTest sessionId={s.id} protocole={s.test} texte={s.planned_inter} faite={s.status === "valide"} />}

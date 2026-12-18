@@ -148,7 +148,6 @@ export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; eta
             <p className="text-lg font-black text-slate-900">{pop.titre}</p>
             <p className="mt-2.5 whitespace-pre-line text-[15px] leading-relaxed text-slate-900">{pop.texte}</p>
             {pop.petit && <p className="mt-2.5 whitespace-pre-line text-sm text-slate-500">{pop.petit}</p>}
-            <p className="mt-3 text-xs text-slate-400">Comparé à toi-même, jamais aux autres. Ton coach ne voit pas tes chiffres.</p>
             <div className="mt-2 text-right"><button onClick={() => setPop(null)} className="px-3 py-1.5 font-extrabold text-blue-600">OK</button></div>
           </div>
         </div>

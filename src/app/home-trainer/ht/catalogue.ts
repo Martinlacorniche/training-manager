@@ -136,6 +136,27 @@ function corpsSerie(g: Gabarit, s: number, f: number): { etapes: Etape[]; plusEq
   return { etapes: out, plusEq, plusRc };
 }
 
+// ─── Pas de long bloc plat (18/12/2026) ───
+// Sur home-trainer, un long bloc constant est insupportable (02/12, 09/12 : « un enfer… ultra
+// monotone »). Changer la cadence ou de ±3 % ne se sent pas en ERG : il faut des écarts nets.
+// Un bloc plat de 5 min ou plus devient des vagues de 3 min (1'30 à la cible, 45" au-dessus,
+// 45" en dessous) : la moyenne ne bouge pas. Au seuil et au-dessus (95 % et plus), le bloc
+// régulier EST la séance : on n'y touche pas.
+const BLOC_PLAT = 300;
+export function enVagues(e: Etape): Etape[] {
+  const [s, cible] = e;
+  const m = /^(\d+)%(\s*@\d+)?$/.exec(cible);
+  if (s < BLOC_PLAT || !m) return [e];
+  const p = Number(m[1]), cad = m[2] ?? "";
+  if (p >= 95 || p < 55) return [e];
+  const a = p < 80 ? 10 : 6;
+  const n = Math.floor(s / 180), reste = s - n * 180;
+  const out: Etape[] = [];
+  for (let i = 0; i < n; i++) out.push([90, `${p}%${cad}`], [45, `${p + a}%${cad}`], [45, `${p - a}%${cad}`]);
+  if (reste) out.push([reste, `${p}%${cad}`]);
+  return out;
+}
+
 // ─── Écriture courte (celle de l'app) ───
 
 const dureeTexte = (s: number) => {
@@ -149,8 +170,19 @@ function versTexte(etapes: Etape[]): string {
   const morceaux: string[] = [];
   let i = 0;
   while (i < etapes.length) {
+    // Un motif de 3 étapes répété (les vagues : cible / au-dessus / en dessous)
+    const a = etapes[i], b = etapes[i + 1], c = etapes[i + 2];
+    if (b && c) {
+      const pareil = (x: Etape | undefined, y: Etape) => !!x && x[0] === y[0] && x[1] === y[1];
+      let n = 1;
+      while (pareil(etapes[i + 3 * n], a) && pareil(etapes[i + 3 * n + 1], b) && pareil(etapes[i + 3 * n + 2], c)) n++;
+      if (n >= 2) {
+        morceaux.push(`${n}x(${dureeTexte(a[0])} ${a[1]} / ${dureeTexte(b[0])} ${b[1]} / ${dureeTexte(c[0])} ${c[1]})`);
+        i += 3 * n;
+        continue;
+      }
+    }
     // Cherche un motif de 2 étapes répété (le cas courant : travail / récup)
-    const a = etapes[i], b = etapes[i + 1];
     if (b) {
       let n = 1;
       while (etapes[i + 2 * n]?.[0] === a[0] && etapes[i + 2 * n]?.[1] === a[1] && etapes[i + 2 * n + 1]?.[0] === b[0] && etapes[i + 2 * n + 1]?.[1] === b[1]) n++;
@@ -205,7 +237,7 @@ const DECOUVERTE: Gabarit[] = [
       out.push([s - t, "65%"]);
       return out;
     } },
-  { id: "clm", famille: "decouverte", nom: "Le contre-la-montre", sentir: "Seul contre le chrono : un effort bien régulier", intensite: 2, niveau: 1, minD: 30,
+  { id: "clm", famille: "decouverte", nom: "Le contre-la-montre", sentir: "Seul contre le chrono : un effort soutenu, avec de petites bosses", intensite: 2, niveau: 1, minD: 30,
     motif: [[600, "92%"], [240, "60%"]], sansFin: true, parSerie: [1, 4], plafond: 4, complement: COMPLEMENTS.rythme },
   { id: "sommet", famille: "decouverte", nom: "L'arrivée au sommet", sentir: "Ça devient de plus en plus dur, jusqu'à la dernière minute", intensite: 3, niveau: 2, minD: 20,
     construire: (s) => {
@@ -364,6 +396,7 @@ export function construire(g: Gabarit, D: number, f = 1, graine = 1): SeanceCata
   if (g.construire) corps = g.construire(s, hasardDe(graine + D));
   else { const c = corpsSerie(g, s, f); corps = c?.etapes ?? null; plusEq = c?.plusEq ?? 0; plusRc = c?.plusRc ?? 0; }
   if (!corps?.length) return null;
+  corps = corps.flatMap(enVagues);
   const texte = [`${dureeTexte(eq(D) * 60 + plusEq)} 50>68%`, versTexte(corps), `${dureeTexte(rc(D) * 60 + plusRc)} 60>45%`].join(", ");
   return { ...base, texte, minutes: minutesTexte(texte) };
 }

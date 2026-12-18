@@ -123,6 +123,8 @@ export type SerieFaite = {
   reserve: number;
   /** Horodatage de fin de série (ms). */
   fin: number;
+  /** Exercice ajouté par l'athlète en cours de séance (18/12/2026) : hors de la dose du coach. */
+  ajout?: boolean;
 };
 
 export type SeanceSalle = {

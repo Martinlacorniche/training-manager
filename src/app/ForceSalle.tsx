@@ -98,11 +98,13 @@ function CarreSalle({ genre, rang, petit }: { genre: Carre; rang: number; petit?
   return <span className={`inline-block rounded-md ${taille} ${style} ${genre === "vide" ? "" : "carre-salle"}`} style={{ animationDelay: `${120 + rang * 70}ms` }} />;
 }
 
-function LigneMachineSalle({ l, rang0, ouvert }: { l: LigneBilan; rang0: number; ouvert: boolean }) {
+function LigneMachineSalle({ l, rang0, ouvert, coach }: { l: LigneBilan; rang0: number; ouvert: boolean; coach?: boolean }) {
   const plus = l.carres.filter((c) => c === "plus").length;
   const montees = l.carres.filter((c) => c === "montee").length;
   const fait = l.series.length > 0;
   const m: { t: string; c?: string }[] = [];
+  // Machine ajoutée en cours de séance (18/12/2026) : hors de la dose du coach.
+  if (fait && l.ajout) m.push({ t: coach ? "Ajouté en séance. " : "Ajouté par toi. ", c: "text-blue-600" });
   if (!fait) m.push({ t: "Pas fait cette fois." });
   else if (l.essais.length) {
     m.push({ t: "Nouveau. ", c: "text-orange-600" }, { t: `Charge trouvée : ${nbKg(l.kg)} kg.` });
@@ -187,7 +189,7 @@ export function BilanSalle({ salle, coach, userId, date, plan, titre }: { salle:
     <section className="bg-white rounded-2xl border border-slate-200 p-4">
       <h3 className="font-bold text-slate-800 mb-1">Machine par machine</h3>
       {b.lignes.some((l) => l.essais.length) && <p className="text-[13px] font-semibold text-slate-600 mb-1"><b className="text-orange-600 font-black">En orange</b>, les essais pour trouver la charge d&apos;une machine nouvelle : ils comptent comme des séries.</p>}
-      {b.lignes.map((l) => { const r = rangLigne; rangLigne += l.carres.length; return <LigneMachineSalle key={l.cle} l={l} rang0={r} ouvert={ouvert} />; })}
+      {b.lignes.map((l) => { const r = rangLigne; rangLigne += l.carres.length; return <LigneMachineSalle key={l.cle} l={l} rang0={r} ouvert={ouvert} coach={coach} />; })}
       <button onClick={() => setOuvert((o) => !o)} className="py-2 text-[13.5px] font-extrabold text-blue-600">{ouvert ? "‹ Cacher le détail des séries" : "› Voir le détail des séries"}</button>
       <div className="border-t border-slate-100 pt-2.5">
         <p className="text-sm font-extrabold text-slate-800">La prochaine fois</p>

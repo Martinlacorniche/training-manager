@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 import { lireSeanceSalle, sansAccent } from "./salle";
 
-type Serie = { mouvement?: string; nom?: string; kg: number; reps: number; kgPrevu?: number | null };
+type Serie = { mouvement?: string; nom?: string; kg: number; reps: number; kgPrevu?: number | null; ajout?: boolean };
 export type SeanceAvant = { date: string; series: Serie[] };
 export type Sens = "monte" | "pareil" | "baisse" | "premiere";
 /** Un carré de la dose : la série prévue faite, une série pour monter en charge, une en plus, une pas faite. */
@@ -32,6 +32,8 @@ export type LigneBilan = {
   departKg: number | null;
   avant: { date: string; kg: number } | null;
   sens: Sens;
+  /** Machine ajoutée par l'athlète en cours de séance (18/12/2026) : hors de la dose du coach. */
+  ajout: boolean;
 };
 
 export type Bilan = {
@@ -92,30 +94,33 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
   for (const s of valides(series)) {
     const cle = cleDe(s);
     let l = lignes.find((x) => x.cle === cle);
-    if (!l) { l = { cle, nom: s.nom || s.mouvement || "Exercice", kg: 0, series: [], prevu: null, faites: 0, carres: [], essais: [], departKg: null, avant: null, sens: "premiere" }; lignes.push(l); }
+    if (!l) { l = { cle, nom: s.nom || s.mouvement || "Exercice", kg: 0, series: [], prevu: null, faites: 0, carres: [], essais: [], departKg: null, avant: null, sens: "premiere", ajout: s.ajout === true }; lignes.push(l); }
     l.series.push(s);
+    if (s.ajout !== true) l.ajout = false;
     l.kg = Math.max(l.kg, s.kg);
   }
 
   // Le plan du coach, rapproché des machines faites.
   const exos = lireSeanceSalle(plan);
+  // Une machine ajoutée par l'athlète ne prend jamais la place d'une machine du plan (18/12/2026).
   const prises = new Set<string>();
+  const libre = (x: LigneBilan) => !prises.has(x.cle) && !x.ajout;
   const ordre: LigneBilan[] = [];
   for (const ex of exos) {
     const id = idDe?.(ex.nom) ?? null;
-    let l = id ? lignes.find((x) => x.cle === id && !prises.has(x.cle)) : undefined;
+    let l = id ? lignes.find((x) => x.cle === id && libre(x)) : undefined;
     if (!l) {
       const m = mots(ex.nom);
       let mieux = 0;
       for (const x of lignes) {
-        if (prises.has(x.cle)) continue;
+        if (!libre(x)) continue;
         const n = [...mots(`${x.nom} ${x.cle.replace(/-/g, " ")}`)].filter((w) => m.has(w)).length;
         if (n > mieux) { mieux = n; l = x; }
       }
     }
     const prevu = { series: ex.series, reps: ex.reps, parJambe: ex.parJambe };
     if (l) { prises.add(l.cle); l.prevu = prevu; ordre.push(l); }
-    else ordre.push({ cle: `pas-fait-${ordre.length}`, nom: ex.nom, kg: 0, series: [], prevu, faites: 0, carres: Array(ex.series).fill("vide"), essais: [], departKg: null, avant: null, sens: "premiere" });
+    else ordre.push({ cle: `pas-fait-${ordre.length}`, nom: ex.nom, kg: 0, series: [], prevu, faites: 0, carres: Array(ex.series).fill("vide"), essais: [], departKg: null, avant: null, sens: "premiere", ajout: false });
   }
   // Les machines faites hors du plan, à la fin, dans l'ordre où elles ont été faites.
   for (const l of lignes) if (!prises.has(l.cle)) ordre.push(l);

@@ -89,7 +89,8 @@ type Serie = { mouvement?: string; nom?: string; kg: number; reps: number };
 
 const nbKg = (v: number) => String(Math.round(v * 10) / 10).replace(".", ",");
 const dureeSalle = (ms: number) => { const m = Math.round(ms / 60000); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, "0")}` : `${m} min`; };
-const detailSeries = (series: Serie[]) => series.map((s, i) => (i === 0 || s.kg !== series[i - 1].kg ? `${nbKg(s.kg)} kg × ${s.reps}` : `${nbKg(s.kg)} × ${s.reps}`)).join(" · ");
+// Au poids du corps (kg 0, 18/12/2026) : juste le nombre, jamais « 0 kg ».
+const detailSeries = (series: Serie[]) => series.map((s, i) => (!(s.kg > 0) ? `${s.reps}` : i === 0 || s.kg !== series[i - 1].kg ? `${nbKg(s.kg)} kg × ${s.reps}` : `${nbKg(s.kg)} × ${s.reps}`)).join(" · ");
 const NIVEAU_FOND = ["#e2e8f0", "#fed7aa", "#fdba74", "#f97316", "#c2410c"];
 
 function CarreSalle({ genre, rang, petit }: { genre: Carre; rang: number; petit?: boolean }) {
@@ -123,7 +124,7 @@ function LigneMachineSalle({ l, rang0, ouvert, coach }: { l: LigneBilan; rang0: 
     <div className={`border-t border-slate-100 py-3 space-y-1.5 ${fait ? "" : "opacity-70"}`}>
       <div className="flex items-baseline gap-2">
         <p className="flex-1 text-[15px] font-extrabold text-slate-800">{l.nom}</p>
-        <p className={`text-[15px] font-black ${fait ? "text-slate-800" : "text-slate-400"}`}>{fait ? `${nbKg(l.kg)} kg` : l.prevu ? `${l.prevu.series} × ${l.prevu.reps}` : ""}</p>
+        <p className={`text-[15px] font-black ${fait ? "text-slate-800" : "text-slate-400"}`}>{fait ? (l.kg > 0 ? `${nbKg(l.kg)} kg` : "sans charge") : l.prevu ? `${l.prevu.series} × ${l.prevu.reps}` : ""}</p>
       </div>
       {escalier.length ? (
         <div className="flex items-end gap-1 h-[34px]">

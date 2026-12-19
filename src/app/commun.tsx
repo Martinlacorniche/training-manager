@@ -3,17 +3,17 @@
 // et app/athleteConstants.ts, pour que coach et athlète voient la même chose
 // partout.
 import React from "react";
-import { Bicycle, Barbell, Mountains, PersonSimpleRun, SwimmingPool, Sneaker } from "@phosphor-icons/react";
+import { Bicycle, Barbell, Mountains, PersonSimpleRun, PersonSimpleTaiChi, SwimmingPool, Sneaker } from "@phosphor-icons/react";
 
-export const SPORTS = ["Run", "Vélo", "Natation", "Trail", "Renfo", "Muscu", "Autre"] as const;
+export const SPORTS = ["Run", "Vélo", "Natation", "Trail", "Renfo", "Muscu", "Mobilité", "Autre"] as const;
 
 export const SPORT_COULEUR: Record<string, string> = {
   Run: "#2563eb", Trail: "#16a34a", "Vélo": "#7c3aed", Natation: "#06b6d4",
-  Renfo: "#f59e0b", Muscu: "#f59e0b", Autre: "#64748b",
+  Renfo: "#f59e0b", Muscu: "#f59e0b", "Mobilité": "#14b8a6", Autre: "#64748b",
 };
 
 export const SPORT_NOM: Record<string, string> = {
-  Run: "Course", Trail: "Trail", "Vélo": "Vélo", Natation: "Natation", Renfo: "Renfo", Muscu: "Muscu", Autre: "Autre",
+  Run: "Course", Trail: "Trail", "Vélo": "Vélo", Natation: "Natation", Renfo: "Renfo", Muscu: "Muscu", "Mobilité": "Mobilité", Autre: "Autre",
 };
 
 export function IconeSport({ sport, size = 16, color }: { sport?: string | null; size?: number; color?: string }) {
@@ -24,6 +24,7 @@ export function IconeSport({ sport, size = 16, color }: { sport?: string | null;
     case "Natation": return <SwimmingPool {...p} />;
     case "Trail": return <Mountains {...p} />;
     case "Renfo": case "Muscu": return <Barbell {...p} />;
+    case "Mobilité": return <PersonSimpleTaiChi {...p} />;
     default: return <Sneaker {...p} />;
   }
 }

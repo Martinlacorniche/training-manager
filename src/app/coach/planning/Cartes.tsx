@@ -14,7 +14,8 @@ export function lireSaisie(t: string): { sport: string; title: string; planned_h
   const sport = /v[ée]lo|home|ht\b|route|vtt|gravel/.test(b) ? "Vélo"
     : /nat|piscine|crawl|swim/.test(b) ? "Natation"
     : /trail|d\+|montagne|c[ôo]te/.test(b) ? "Trail"
-    : /renfo|gainage|abdo|pilates|yoga|mobilit/.test(b) ? "Renfo"
+    : /yoga|mobilit|souplesse|etirement|étirement/.test(b) ? "Mobilité"
+    : /renfo|gainage|abdo|pilates/.test(b) ? "Renfo"
     : /muscu|squat|soulev|force/.test(b) ? "Muscu"
     : /repos|marche|autre/.test(b) ? "Autre" : "Run";
   const m = b.match(/(\d{1,2}\s?h\s?\d{0,2}|\d{1,3}\s?(?:min|mn|'|′))/);

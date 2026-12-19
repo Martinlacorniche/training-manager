@@ -18,6 +18,7 @@ import { lireDessin } from "../../dessin-seance";
 import { BilanSalle } from "../../ForceSalle";
 import BilanChrono from "../../BilanChrono";
 import CarteMuscles, { musclesDuChrono } from "../../CarteMuscles";
+import CarteSouplesse from "../../CarteSouplesse";
 import { lectureHtCapteur, lireHtCapteur } from "../../ht-capteur";
 
 dayjs.locale("fr");
@@ -89,7 +90,9 @@ function Seance() {
               {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} plan={s.planned_inter} titre={s.title} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
                   Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}
-              {Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (
+              {s.sport === "Mobilité" && s.status === "valide" ? (
+                <CarteSouplesse userId={s.user_id} date={s.date} />
+              ) : Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (
                 <BilanChrono chrono={s.chrono} sequence={s.timer_sequence} userId={s.user_id} coach={coachView} />
               ) : s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
               {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes || !!s.salle || !!s.chrono} />}

@@ -448,7 +448,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
 }
 
 // Couleurs des sports (mêmes que l'app).
-const COULEUR_SPORT: Record<string, string> = { "Vélo": "#7c3aed", "Run": "#2563eb", "Natation": "#06b6d4", "Renfo": "#f59e0b", "Muscu": "#f59e0b", "Trail": "#16a34a", "Autre": "#64748b" };
+const COULEUR_SPORT: Record<string, string> = { "Vélo": "#7c3aed", "Run": "#2563eb", "Natation": "#06b6d4", "Renfo": "#f59e0b", "Muscu": "#f59e0b", "Mobilité": "#14b8a6", "Trail": "#16a34a", "Autre": "#64748b" };
 
 // ---------- Modal Absence
 // Échelle d'effort 1→10 (mêmes couleurs que l'app).

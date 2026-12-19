@@ -1,5 +1,5 @@
 // Noms des mouvements du catalogue de l'app (App-Coach/lib/mouvements), par identifiant.
-// Généré depuis l'app le 09/12/2026 : le site n'a pas les dessins, seulement les noms.
+// Généré depuis l'app le 19/12/2026 : le site n'a pas les dessins, seulement les noms.
 export const NOMS_MOUVEMENTS: Record<string, string> = {
  "pont-fessier-gauche": "Pont fessier, jambe gauche",
  "pont-fessier-droite": "Pont fessier, jambe droite",
@@ -7,6 +7,24 @@ export const NOMS_MOUVEMENTS: Record<string, string> = {
  "gainage-inverse-jambe-gauche": "Gainage inversé, jambe gauche",
  "gainage-inverse-jambe-droite": "Gainage inversé, jambe droite",
  "gainage-inverse": "Gainage inversé",
+ "etirement-soleaire-gauche": "Étirement mollet genou plié (soléaire), gauche",
+ "etirement-soleaire-droite": "Étirement mollet genou plié (soléaire), droite",
+ "etirement-soleaire": "Étirement mollet genou plié (soléaire)",
+ "etirement-canape-gauche": "Étirement du canapé, gauche",
+ "etirement-canape-droite": "Étirement du canapé, droite",
+ "etirement-canape": "Étirement du canapé",
+ "90-90-gauche": "90/90 (rotation de hanche), gauche",
+ "90-90-droite": "90/90 (rotation de hanche), droite",
+ "90-90": "90/90 (rotation de hanche)",
+ "cercles-hanche-quatre-pattes-gauche": "Cercles de hanche à quatre pattes, gauche",
+ "cercles-hanche-quatre-pattes-droite": "Cercles de hanche à quatre pattes, droite",
+ "cercles-hanche-quatre-pattes": "Cercles de hanche à quatre pattes",
+ "rotation-assis-talons-gauche": "Rotation assis sur les talons, gauche",
+ "rotation-assis-talons-droite": "Rotation assis sur les talons, droite",
+ "rotation-assis-talons": "Rotation assis sur les talons",
+ "squat-profond-tenu": "Squat profond tenu",
+ "glisses-au-mur": "Glissés au mur",
+ "etirement-dos-banc": "Étirement du dos sur un banc",
  "hack-squat": "Hack squat",
  "presse-une-jambe": "Presse à une jambe",
  "mollets-presse": "Mollets à la presse",

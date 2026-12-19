@@ -11,7 +11,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { SPORT_COULEUR, SPORT_NOM, duree } from "./commun";
 dayjs.extend(isoWeek);
 
-const GROUPES = ["Run", "Trail", "Vélo", "Natation", "Renfo", "Autre"] as const;
+const GROUPES = ["Run", "Trail", "Vélo", "Natation", "Renfo", "Mobilité", "Autre"] as const;
 const groupe = (s: string | null) => (s === "Muscu" ? "Renfo" : GROUPES.includes(s as never) ? (s as string) : "Autre");
 
 export default function VolumeAnnee({ userId, titre }: { userId: string; titre: string }) {

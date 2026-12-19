@@ -236,7 +236,7 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
           className="flex-1 min-h-[140px] rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-700 leading-relaxed focus:outline-none focus:border-blue-500 resize-none" />
         {s.workout_text && <p className="text-xs font-semibold text-slate-400 mt-1.5">Déjà prête pour la montre{s.intervals_pushed_at ? " et envoyée" : ""}. Si tu changes les consignes, l&apos;athlète la renverra.</p>}
       </div>
-      {(f.sport === "Renfo" || f.sport === "Muscu") && (
+      {(f.sport === "Renfo" || f.sport === "Muscu" || f.sport === "Mobilité") && (
         <Chrono s={f} pret={etat !== "en_cours"} onMaj={(n) => { setF(n); dernier.current = n; onChange(n); }} />
       )}
       <div className="flex items-center gap-2 text-xs font-bold">
@@ -268,7 +268,7 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
   const courbes = useCourbes(s.id);
   const analysable = !!s.strava_activity_id || activiteDe === s.id || !!courbes;
   const ftpAthlete = useFtp(s.user_id, s.sport);
-  const coupDOeil = !!courbes && s.sport !== "Muscu" && s.sport !== "Renfo" && (!!courbes.watts?.some((w) => w > 0) || !!courbes.hr?.some((b) => b > 0));
+  const coupDOeil = !!courbes && s.sport !== "Muscu" && s.sport !== "Renfo" && s.sport !== "Mobilité" && (!!courbes.watts?.some((w) => w > 0) || !!courbes.hr?.some((b) => b > 0));
   // L'effort est jugé par la même lecture que la page d'analyse (puissance, cardio ou allure) :
   // le verdict ne la contredit jamais. Rien tant que les courbes ne sont pas chargées.
   const reperes = useReperes(s.user_id);

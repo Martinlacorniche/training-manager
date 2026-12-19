@@ -220,6 +220,8 @@ export const NE_COMPTE_PAS = new Set<string>([
   "genou-au-mur", "posture-enfant", "cobra", "lombaires", "respiration", "jumping-jacks", "montees-genoux",
   "talon-fesses", "pas-chasses", "corde-a-sauter", "footing-sur-place", "marche-pointes", "cercles-epaules-arriere",
   "cercles-epaules", "rotations-tronc", "ouvertures-hanches", "rotations-cervicales", "cercles-chevilles",
+  // Mobilité (19/12/2026) ; ses étirements commencent par « etirement- ».
+  "90-90", "cercles-hanche-quatre-pattes", "rotation-assis-talons", "squat-profond-tenu", "glisses-au-mur",
 ]);
 
 const racine = (id: string) => id.replace(/-(gauche|droite?)$/, "");

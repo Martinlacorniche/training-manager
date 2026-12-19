@@ -274,7 +274,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   const { reading, durSec } = useLecture(sess, s, vma, ftp);
   const kind = kindOf(sess.sport);
   const swim = kind === "swim", velo = kind === "velo", run = kind === "run" || kind === "trail";
-  const salle = sess.sport === "Muscu" || sess.sport === "Renfo";
+  const salle = sess.sport === "Muscu" || sess.sport === "Renfo" || sess.sport === "Mobilité";
   const hrMax = s?.hr?.length ? Math.max(...s.hr) : null;
   const cadMult = run && s?.avg_cadence != null && s.avg_cadence < 120 ? 2 : 1;
   const cadence = s?.avg_cadence != null ? Math.round(s.avg_cadence * cadMult) : null;

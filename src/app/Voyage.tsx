@@ -11,7 +11,7 @@ import { supabase } from "@/lib/supabaseClient";
 // ─────────────────────────────────────────────────────────────────────────
 
 type Lieu = { nom: string; lat: number; lng: number; detail?: string };
-const SPORT: Record<string, string> = { Run: "Course", Trail: "Trail", "Vélo": "Vélo", Natation: "Natation", Renfo: "Renfo", Muscu: "Muscu", Autre: "Autre" };
+const SPORT: Record<string, string> = { Run: "Course", Trail: "Trail", "Vélo": "Vélo", Natation: "Natation", Renfo: "Renfo", Muscu: "Muscu", "Mobilité": "Mobilité", Autre: "Autre" };
 const SUGGESTIONS: Lieu[] = [
   { nom: "Rome", lat: 41.894, lng: 12.483 }, { nom: "Berlin", lat: 52.52, lng: 13.405 }, { nom: "Lisbonne", lat: 38.717, lng: -9.139 },
   { nom: "Oslo", lat: 59.913, lng: 10.752 }, { nom: "Athènes", lat: 37.984, lng: 23.728 }, { nom: "Marrakech", lat: 31.63, lng: -8.008 },

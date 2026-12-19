@@ -6,7 +6,7 @@
 // petit choix « Homme / Femme », retenu dans le navigateur.
 import { useEffect, useMemo, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
-import { aDesMuscles, depuisChrono, niveauxMuscles, phraseMuscles, type ScoreMuscles } from "./muscles";
+import { aDesMuscles, depuisChrono, niveauxMuscles, phraseMuscles, type ScoreMuscles, type Zone } from "./muscles";
 import { CADRE, COULEURS_MUSCLES as C, formesCorps, type Sexe, type Vue } from "./carte-muscles";
 import { resoudreLabel } from "./mouvements-resolution";
 
@@ -45,16 +45,22 @@ function Silhouette({ vue, niveaux, hauteur }: { vue: Vue; niveaux: ReturnType<t
   );
 }
 
-export default function CarteMuscles({ score, userId, compact = false }: { score: ScoreMuscles; userId?: string | null; compact?: boolean }) {
+export default function CarteMuscles({ score, userId, compact = false, souplesse }: {
+  score: ScoreMuscles; userId?: string | null; compact?: boolean;
+  /** La carte de la souplesse (19/12/2026) : niveaux, titre, phrase et légende donnés tels quels. */
+  souplesse?: { niveaux: Record<Zone, 0 | 1 | 2 | 3 | 4>; titre: string; phrase: string; legende: string };
+}) {
   const { sexe, connu, choisir } = useSexe(userId);
-  const niveaux = useMemo(() => niveauxMuscles(score), [score]);
-  const phrase = useMemo(() => phraseMuscles(score), [score]);
-  if (!aDesMuscles(score)) return null;
+  const calcules = useMemo(() => niveauxMuscles(score), [score]);
+  const phraseCalculee = useMemo(() => phraseMuscles(score), [score]);
+  const niveaux = souplesse?.niveaux ?? calcules;
+  const phrase = souplesse ? souplesse.phrase : phraseCalculee;
+  if (souplesse ? !Object.values(souplesse.niveaux).some((n) => n > 0) : !aDesMuscles(score)) return null;
   const formes = formesCorps(sexe);
   const hauteur = compact ? 200 : 300;
   return (
     <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-2">
-      <h3 className="font-bold text-slate-800">Les muscles travaillés</h3>
+      <h3 className="font-bold text-slate-800">{souplesse?.titre ?? "Les muscles travaillés"}</h3>
       {phrase && <p className="text-sm font-semibold text-slate-600">{phrase}</p>}
       <div className="flex justify-center gap-7" role="img" aria-label={phrase}>
         {([["DEVANT", formes.devant], ["DERRIÈRE", formes.derriere]] as const).map(([titre, vue]) => (
@@ -66,7 +72,7 @@ export default function CarteMuscles({ score, userId, compact = false }: { score
       </div>
       <div className="flex items-center justify-center gap-1">
         {C.niveaux.map((c) => <span key={c} className="inline-block h-2.5 w-3.5 rounded-[3px]" style={{ background: c }} />)}
-        <span className="ml-1 text-xs font-bold text-slate-500">plus c&apos;est foncé, plus ça a travaillé</span>
+        <span className="ml-1 text-xs font-bold text-slate-500">{souplesse?.legende ?? "plus c'est foncé, plus ça a travaillé"}</span>
       </div>
       {!connu && (
         <div className="flex justify-center">

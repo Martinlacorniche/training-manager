@@ -14,6 +14,7 @@ import { supabase } from "@/lib/supabaseClient";
 import { lectureDeSeance, SELECTABLE_TYPES, type Reading, type SessionType } from "./sessionReading";
 import { lireDessin } from "./dessin-seance";
 import Superposition from "./Superposition";
+import AlluresTenues from "./AlluresTenues";
 
 export type Courbes = {
   n: number; sport: string; t: number[];
@@ -21,6 +22,7 @@ export type Courbes = {
   cad: number[] | null; alt: number[] | null; d: number[] | null;
   gap: number[] | null; power_curve: Record<string, number> | null;
   avg_cadence: number | null; avg_pace: number | null; source?: string;
+  laps?: { t: number; d: number }[] | null;
 };
 
 /** Les courbes d'une séance (session_streams) : undefined pendant le chargement, null s'il n'y en a pas. */
@@ -307,6 +309,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
         <section className={`${CARTE} p-4`}>
           <h3 className="text-[15px] font-extrabold text-slate-800 mb-2">{aDessin ? "Prévu et fait" : coach ? "Sa sortie" : "Ta sortie"}</h3>
           <Superposition workoutText={sess.workout_text} ftp={velo ? ftp : null} t={s.t} watts={s.watts} hr={s.hr} soi={!coach} />
+          {run ? <AlluresTenues workoutText={sess.workout_text} tours={s.laps} t={s.t} v={s.v} /> : null}
         </section>
       )}
     </div>

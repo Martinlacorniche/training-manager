@@ -20,6 +20,7 @@ import { lireDessin } from "../../dessin-seance";
 import { verdictSeance } from "../../verdict-seance";
 import SuiviSeance from "../../SuiviSeance";
 import Superposition from "../../Superposition";
+import AlluresTenues from "../../AlluresTenues";
 import { useCourbes, useReperes } from "../../AnalyseSeance";
 import { lectureDeSeance } from "../../sessionReading";
 import PanneauCourse from "./PanneauCourse";
@@ -290,6 +291,7 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
         <Link href={`/seance/${s.id}`} title="Voir toute l'analyse" className="block rounded-2xl border border-slate-200 bg-white p-3 hover:border-slate-300">
           <div className="mb-1 text-[11px] font-extrabold uppercase tracking-wide text-blue-600">{aDessin ? "Prévu et fait" : "Sa sortie"}</div>
           <Superposition compact soi={false} workoutText={s.workout_text} ftp={ftpAthlete} t={courbes!.t} watts={courbes!.watts} hr={courbes!.hr} />
+          {s.sport === "Run" || s.sport === "Trail" ? <AlluresTenues workoutText={s.workout_text} tours={courbes!.laps} t={courbes!.t} v={courbes!.v} /> : null}
         </Link>
       )}
       {verdict && (

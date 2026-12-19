@@ -5,6 +5,7 @@
 import { useCoque } from "../../Coque";
 import VolumeAnnee from "../../VolumeAnnee";
 import { MaForceSalle } from "../../ForceSalle";
+import SouplesseTests from "../../SouplesseTests";
 
 function MesChiffres() {
   const { moi } = useCoque();
@@ -17,6 +18,7 @@ function MesChiffres() {
       </header>
       <VolumeAnnee userId={moi.id} titre="Mon année" />
       <MaForceSalle userId={moi.id} />
+      <SouplesseTests userId={moi.id} titre="Mon petit test de souplesse" />
     </div>
   );
 }

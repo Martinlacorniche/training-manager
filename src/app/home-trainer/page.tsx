@@ -26,7 +26,8 @@ import {
 } from "@mdi/js";
 import { supabase } from "@/lib/supabaseClient";
 import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, resoudreCoeur, texteBpm, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
-import { Moteur, travailAvantDe, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
+import { chargeSeance, chargeCourse } from "../charge";
+import { Moteur, baisseDepart, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
 import { fluxDesPoints } from "./ht/flux";
@@ -230,13 +231,18 @@ function HomeTrainer() {
       if (Array.isArray(zf) && zf.length) setZonesFc(zf.map(Number));
       if (zv?.fc_max_velo) setFcMax(Number(zv.fc_max_velo));
       setProfil({ poids: pp?.poids_kg ? Number(pp.poids_kg) : null, cp: cp?.cs ? Number(cp.cs) : null, wPrime: cp?.d_prime ? Number(cp.d_prime) : null });
-      // La fatigue des jours d'avant (course par étapes, bloc chargé) : la réserve part déjà entamée.
+      // La fatigue des jours d'avant : l'indice de charge (toutes les séances, courses comprises).
       if (cp?.cs) {
-        const { data: av } = await supabase.from("sessions").select("date, session_streams(streams)").eq("user_id", id).eq("sport", "Vélo")
-          .eq("status", "valide").gte("date", dayjs().subtract(3, "day").format("YYYY-MM-DD"));
-        const rows = (av ?? []).map((r: any) => ({ date: r.date, streams: (Array.isArray(r.session_streams) ? r.session_streams[0] : r.session_streams)?.streams ?? null }));
-        const travailAvant = travailAvantDe(rows, Number(cp.cs), Date.now());
-        if (travailAvant > 0) setProfil((p) => ({ ...p, travailAvant }));
+        const [{ data: sc }, { data: co }] = await Promise.all([
+          supabase.from("sessions").select("date, sport, status, rpe, planned_hour").eq("user_id", id).gte("date", dayjs().subtract(90, "day").format("YYYY-MM-DD")).lt("date", dayjs().format("YYYY-MM-DD")),
+          supabase.from("absences_competitions").select("*").eq("user_id", id).gte("date", dayjs().subtract(90, "day").format("YYYY-MM-DD")).lt("date", dayjs().format("YYYY-MM-DD")),
+        ]);
+        const jours = [
+          ...(sc ?? []).map((e: any) => ({ date: e.date, charge: chargeSeance(e) })),
+          ...(co ?? []).filter((c: any) => c.type === "competition").map((c: any) => ({ date: c.date, charge: chargeCourse(c) })),
+        ];
+        const b = baisseDepart(jours, dayjs().format("YYYY-MM-DD"));
+        if (b > 0) setProfil((p) => ({ ...p, baisseDepart: b }));
       }
       let liste = (ss ?? []) as SeanceDb[];
       // Une version adaptée (grossesse) remplace la séance du coach, pour elle seule.

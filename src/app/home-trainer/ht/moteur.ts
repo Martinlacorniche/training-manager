@@ -39,7 +39,7 @@ export type Point = { ts: number; w: number | null; cad: number | null; bpm: num
 export type Moyennes = { w: number | null; bpm: number | null; cad: number | null; s: number };
 
 /** Le profil du cycliste, tiré de ce que l'app sait déjà (30/10/2026). */
-export type Profil = { zonesFc?: number[] | null; fcMax?: number | null; ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; travailAvant?: number | null; col?: Col | null; rampe?: boolean };
+export type Profil = { zonesFc?: number[] | null; fcMax?: number | null; ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; baisseDepart?: number | null; col?: Col | null; rampe?: boolean };
 export type Tour = { debut: number; fin: number; etape: number };   // indices dans `points`
 
 export type Etat = {
@@ -67,7 +67,7 @@ const PAS = 1000;
  *  - avec le travail déjà fait, son plafond baisse : W' divisé par deux après 15 kJ/kg
  *    (Evans 2025, EJSS) ; la puissance critique baisse aussi, environ 3,5 % à 15 kJ/kg
  *    (Evans 2025) et 7,4 % après 3 h en mangeant 60 g/h (Norte 2026), au plus 15 %.
- *  kjkg : travail effectif (pondéré par l'intensité, jours d'avant compris), en kJ par kilo ; epuisements : réserve passée sous 30 %. */
+ *  kjkg : travail effectif (pondéré par l'intensité), en kJ par kilo ; epuisements : réserve passée sous 30 %. */
 export function fatigueReserve(kjkg: number, epuisements: number): { cp: number; w: number; recharge: number } {
   const k = Math.max(0, kjkg);
   return {
@@ -87,36 +87,32 @@ export function poidsTravail(p: number, cp: number): number {
   return p > cp ? 1.5 : p >= 0.75 * cp ? 1 : 0.6;
 }
 
-/** Travail « qui fatigue » d'une sortie (J), à partir de ses courbes (t en s, watts). */
-export function travailEffectif(t: (number | null)[], watts: (number | null)[], cp: number): number {
-  let j = 0;
-  for (let k = 1; k < Math.min(t.length, watts.length); k++) {
-    const dt = (t[k] ?? 0) - (t[k - 1] ?? 0), p = watts[k] ?? 0;
-    if (dt > 0 && dt < 600 && p > 0) j += p * dt * poidsTravail(p, cp);
+/** La fatigue des jours d'avant (21/12/2026), choix de Martin : elle suit l'INDICE DE CHARGE
+ *  (ressenti × heures, tous sports, salle comprise), glissant, sans remise à zéro le lundi.
+ *  Charge récente (moyenne lissée sur 3 jours) comparée à l'habitude (28 jours) : chaque « 1× »
+ *  au-dessus de l'habitude retire 12 % à la puissance critique et à la réserve, au plus 25 %.
+ *  Calé sur le MyWhoosh Championships de Martin (7 étapes, 07-14/07/2026 : meilleur 15 min
+ *  295 → 274 → 277 → 240 → 235 → repos → 261 → 263 W), écart moyen ~3 points. Un seul
+ *  cycliste, 6 points : à recaler avec d'autres courses.
+ *  jours : charge de chaque jour (date AAAA-MM-JJ) ; on lit l'état du matin d'aujourd'hui. */
+export function baisseDepart(jours: { date: string; charge: number }[], aujourdhui: string): number {
+  const parJour = new Map<string, number>();
+  for (const j of jours) if (j.date < aujourdhui && j.charge > 0) parJour.set(j.date, (parJour.get(j.date) ?? 0) + j.charge);
+  if (!parJour.size) return 0;
+  const premier = [...parJour.keys()].sort()[0];
+  const ka = 1 - Math.exp(-1 / 3), kc = 1 - Math.exp(-1 / 28);
+  const d = new Date(premier + "T12:00:00Z"), fin = new Date(aujourdhui + "T12:00:00Z");
+  // Départ sur la moyenne des 4 premières semaines (sinon l'habitude part de zéro et traîne)
+  let somme = 0;
+  for (let k = 0; k < 28; k++) { const x = new Date(d); x.setUTCDate(x.getUTCDate() + k); if (x < fin) somme += parJour.get(x.toISOString().slice(0, 10)) ?? 0; }
+  let a = somme / 28, c = somme / 28, n = 0;
+  while (d < fin) {
+    const l = parJour.get(d.toISOString().slice(0, 10)) ?? 0;
+    a += (l - a) * ka; c += (l - c) * kc; n++;
+    d.setUTCDate(d.getUTCDate() + 1);
   }
-  return j;
-}
-
-/** La fatigue des jours d'avant (course par étapes, bloc chargé) : une sortie compte
- *  à moitié 12 h après, au quart 24 h après, plus du tout au-delà de 72 h. Aucune étude ne
- *  chiffre ce report d'un jour sur l'autre : c'est une hypothèse, à caler sur le cycliste.
- *  sorties : fin (ms) et travail effectif (J). Rend des joules effectifs. */
-export function fatigueDepart(sorties: { fin: number; travail: number }[], maintenant: number): number {
-  let j = 0;
-  for (const s of sorties) {
-    const h = (maintenant - s.fin) / 3600000;
-    if (h >= 0 && h <= 72) j += s.travail * Math.pow(0.5, h / 12);
-  }
-  return j;
-}
-
-/** Les sorties vélo faites des 3 derniers jours (date + courbes) → travail effectif de départ (J).
- *  On ne connaît que le jour : on place la fin à midi, sans dépasser maintenant. */
-export function travailAvantDe(rows: { date: string; streams?: { t?: (number | null)[] | null; watts?: (number | null)[] | null } | null }[], cp: number, maintenant: number): number {
-  return fatigueDepart(rows.filter((r) => r.streams?.t && r.streams?.watts).map((r) => ({
-    fin: Math.min(new Date(r.date + "T12:00:00").getTime(), maintenant),
-    travail: travailEffectif(r.streams!.t!, r.streams!.watts!, cp),
-  })), maintenant);
+  if (n < 21 || c <= 0) return 0;   // pas assez d'historique pour connaître l'habitude
+  return Math.min(0.25, 0.12 * Math.max(0, a / c - 1));
 }
 
 export class Moteur {
@@ -172,6 +168,7 @@ export class Moteur {
   // Fatigue de la réserve (20/12/2026) : travail fait, épuisements comptés
   private poidsKg: number;
   private travailJ = 0;
+  private depart = 1;
   private epuisements = 0;
   private arme = true;
   readonly col: Col | null;
@@ -190,8 +187,8 @@ export class Moteur {
     // qu'on est loin sous CP et qu'elle est vide.
     this.cp = profil.cp && profil.cp > 50 ? profil.cp : null;
     this.w0 = this.cp && profil.wPrime && profil.wPrime > 1000 ? profil.wPrime : null;
-    this.travailJ = Math.max(0, profil.travailAvant ?? 0);   // la fatigue des jours d'avant
-    this.wBal = this.w0 ? this.w0 * fatigueReserve(this.travailJ / 1000 / this.poidsKg, 0).w : null;
+    this.depart = 1 - Math.min(0.25, Math.max(0, profil.baisseDepart ?? 0));   // la fatigue des jours d'avant
+    this.wBal = this.w0 ? this.w0 * this.depart : null;
     // Un col : pas d'étapes, la pente du profil pilote le home-trainer (mode simulation)
     this.col = profil.col ?? null;
     if (this.col) this.erg = false;
@@ -295,7 +292,7 @@ export class Moteur {
       const p = this.pause === "non" ? (w ?? 0) : 0;
       this.travailJ += p * dt * poidsTravail(p, this.cp);
       const f = fatigueReserve(this.travailJ / 1000 / this.poidsKg, this.epuisements);
-      const cp = this.cp * f.cp, plafond = this.w0 * f.w;
+      const cp = this.cp * f.cp * this.depart, plafond = this.w0 * f.w * this.depart;
       this.wBal = p > cp
         ? Math.max(0, this.wBal - (p - cp) * dt)
         : Math.min(plafond, this.wBal + ((cp - p) * (plafond - this.wBal) / plafond) * f.recharge * dt);

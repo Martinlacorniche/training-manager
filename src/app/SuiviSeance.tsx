@@ -2,6 +2,7 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import InfoWbgt from "./InfoWbgt";
+import { dMoinsTour } from "./denivele-tours";
 
 // Le suivi d'une séance faite, en mots simples : ressenti comparé à
 // d'habitude, météo et allure « au frais », tenue d'une répétition à l'autre,
@@ -39,6 +40,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
   const [act, setAct] = useState<any | null>(null);
   const [an, setAn] = useState<any | null>(null);
   const [series, setSeries] = useState<any[]>([]);
+  const [flux, setFlux] = useState<{ t: number[]; alt: (number | null)[] } | null>(null);
   const [attendu, setAttendu] = useState<{ attendu: number; n: number } | null>(null);
   const [confort, setConfort] = useState<number | null>(null);
 
@@ -52,11 +54,15 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
       const ra = Array.isArray(r) ? r[0] : r;
       setAttendu(ra?.attendu != null ? { attendu: Number(ra.attendu), n: ra.n } : null);
       if (!a) return;
-      const [{ data: x }, { data: s }] = await Promise.all([
+      const [{ data: x }, { data: s }, { data: f }] = await Promise.all([
         supabase.from("activite_analyse").select("*").eq("activite_id", a.id).maybeSingle(),
         supabase.from("activite_series").select("*").eq("activite_id", a.id).order("idx"),
+        // L'altitude du flux, pour la D- de chaque tour (20/12/2026, comme dans l'app).
+        supabase.from("session_streams").select("streams").eq("session_id", sessionId).maybeSingle(),
       ]);
       setAn(x ?? null);
+      const fl = (f as any)?.streams;
+      setFlux(Array.isArray(fl?.t) && Array.isArray(fl?.alt) ? { t: fl.t, alt: fl.alt } : null);
       // Sa zone de confort (modèle du sport), pour situer l'indice chaleur de la sortie.
       const groupe = sport === "Vélo" ? "velo" : "course";
       const { data: m } = await supabase.from("modele_fc").select("w_opt, valide").eq("user_id", a.user_id).eq("sport", groupe).maybeSingle();
@@ -88,6 +94,8 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
 
   const course = sport === "Run" || sport === "Trail";
   const dynamiques = series.some((s) => s.gct_ms != null);
+  // D+ et D- par tour (20/12/2026) : seulement quand la sortie a vraiment du dénivelé.
+  const denivele = series.reduce((a, s) => a + Number(s.d_plus ?? 0), 0) >= 20;
   const ecart = rpe != null && attendu ? rpe - attendu.attendu : null;
 
   if (!act && !attendu) return dejaLa ? null : boutonChercher ?? (
@@ -183,6 +191,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
                 <tr className="text-xs text-slate-400 text-left border-b border-slate-100">
                   <th className="py-1 pr-4">#</th><th className="pr-4">Durée</th><th className="pr-4">Distance</th>
                   {course ? <><th className="pr-4">Allure</th><th className="pr-4">Allure à plat</th></> : <th className="pr-4">Puissance</th>}
+                  {denivele && <><th className="pr-4">D+</th><th className="pr-4">D-</th></>}
                   <th className="pr-4">Cœur début → fin</th>
                   {dynamiques && <><th className="pr-4">Temps au sol</th><th className="pr-4">Appui gauche</th><th className="pr-4">Rebond</th><th className="pr-4">Longueur de pas</th></>}
                   <th>Chaleur</th>
@@ -197,6 +206,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
                     {course
                       ? <><td className="pr-4 font-semibold">{allure(s.vitesse)}</td><td className="pr-4">{allure(s.gap)}</td></>
                       : <td className="pr-4 font-semibold">{s.puissance ? `${n0(s.puissance)} W` : "—"}</td>}
+                    {denivele && ((m) => <><td className="pr-4">{s.d_plus != null ? `${n0(s.d_plus)} m` : "—"}</td><td className="pr-4">{m != null ? `${m} m` : "—"}</td></>)(dMoinsTour(s, flux?.t, flux?.alt))}
                     <td className="pr-4">{n0(s.fc_debut)} → {n0(s.fc_fin)}</td>
                     {dynamiques && <>
                       <td className="pr-4">{n0(s.gct_ms)} ms</td>

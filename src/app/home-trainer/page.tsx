@@ -26,7 +26,7 @@ import {
 } from "@mdi/js";
 import { supabase } from "@/lib/supabaseClient";
 import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, resoudreCoeur, texteBpm, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
-import { Moteur, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
+import { Moteur, travailAvantDe, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
 import { fluxDesPoints } from "./ht/flux";
@@ -230,6 +230,14 @@ function HomeTrainer() {
       if (Array.isArray(zf) && zf.length) setZonesFc(zf.map(Number));
       if (zv?.fc_max_velo) setFcMax(Number(zv.fc_max_velo));
       setProfil({ poids: pp?.poids_kg ? Number(pp.poids_kg) : null, cp: cp?.cs ? Number(cp.cs) : null, wPrime: cp?.d_prime ? Number(cp.d_prime) : null });
+      // La fatigue des jours d'avant (course par étapes, bloc chargé) : la réserve part déjà entamée.
+      if (cp?.cs) {
+        const { data: av } = await supabase.from("sessions").select("date, session_streams(streams)").eq("user_id", id).eq("sport", "Vélo")
+          .eq("status", "valide").gte("date", dayjs().subtract(3, "day").format("YYYY-MM-DD"));
+        const rows = (av ?? []).map((r: any) => ({ date: r.date, streams: (Array.isArray(r.session_streams) ? r.session_streams[0] : r.session_streams)?.streams ?? null }));
+        const travailAvant = travailAvantDe(rows, Number(cp.cs), Date.now());
+        if (travailAvant > 0) setProfil((p) => ({ ...p, travailAvant }));
+      }
       let liste = (ss ?? []) as SeanceDb[];
       // Une version adaptée (grossesse) remplace la séance du coach, pour elle seule.
       if (liste.length) {

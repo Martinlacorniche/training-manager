@@ -60,6 +60,23 @@ export type Etat = {
 
 const PAS = 1000;
 
+/** Fatigue de la réserve (20/12/2026). Le modèle de Skiba la recharge toujours à fond ;
+ *  en vrai elle s'use :
+ *  - après chaque gros effort, elle se recharge moins vite : environ 12 % de moins à
+ *    l'effort suivant (Chorley 2019, IJSPP : 8 à 16 % selon les groupes) ;
+ *  - avec le travail déjà fait, son plafond baisse : W' divisé par deux après 15 kJ/kg
+ *    (Evans 2025, EJSS) ; la puissance critique baisse aussi, environ 3,5 % à 15 kJ/kg
+ *    (Evans 2025) et 7,4 % après 3 h en mangeant 60 g/h (Norte 2026), au plus 15 %.
+ *  kjkg : travail depuis le début, en kJ par kilo ; epuisements : réserve passée sous 30 %. */
+export function fatigueReserve(kjkg: number, epuisements: number): { cp: number; w: number; recharge: number } {
+  const k = Math.max(0, kjkg);
+  return {
+    cp: 1 - Math.min(0.15, 0.0027 * k),
+    w: 1 - 0.5 * Math.min(1, k / 15),
+    recharge: Math.max(0.6, Math.pow(0.88, Math.max(0, epuisements - 1))),
+  };
+}
+
 export class Moteur {
   readonly etapes: Etape[];
   readonly ftp: number;
@@ -110,6 +127,11 @@ export class Moteur {
   private cp: number | null;
   private w0: number | null;
   private wBal: number | null;
+  // Fatigue de la réserve (20/12/2026) : travail fait, épuisements comptés
+  private poidsKg: number;
+  private travailJ = 0;
+  private epuisements = 0;
+  private arme = true;
   readonly col: Col | null;
   private dCol = 0;             // mètres montés sur le profil
   private kmh = 0;
@@ -118,7 +140,8 @@ export class Moteur {
     this.etapes = aplatir(resoudreCoeur(blocs, profil.zonesFc, profil.fcMax));
     const ftp = profil.ftp;
     this.ftp = ftp > 0 ? ftp : 200;
-    this.masse = (profil.poids && profil.poids > 30 ? profil.poids : 72) + 9;   // + vélo
+    this.poidsKg = profil.poids && profil.poids > 30 ? profil.poids : 72;
+    this.masse = this.poidsKg + 9;   // + vélo
     // Réserve : modèle de la puissance critique (CP, W'), recharge de Skiba
     // (forme différentielle, Skiba et al. 2015) : elle se vide au-dessus de
     // CP du surplus de watts, se recharge en dessous d'autant plus vite
@@ -227,9 +250,16 @@ export class Moteur {
 
     if (this.wBal != null && this.w0 && this.cp && dt > 0 && !this.fini) {
       const p = this.pause === "non" ? (w ?? 0) : 0;
-      this.wBal = p > this.cp
-        ? Math.max(0, this.wBal - (p - this.cp) * dt)
-        : Math.min(this.w0, this.wBal + ((this.cp - p) * (this.w0 - this.wBal) / this.w0) * dt);
+      this.travailJ += p * dt;
+      const f = fatigueReserve(this.travailJ / 1000 / this.poidsKg, this.epuisements);
+      const cp = this.cp * f.cp, plafond = this.w0 * f.w;
+      this.wBal = p > cp
+        ? Math.max(0, this.wBal - (p - cp) * dt)
+        : Math.min(plafond, this.wBal + ((cp - p) * (plafond - this.wBal) / plafond) * f.recharge * dt);
+      this.wBal = Math.min(this.wBal, plafond);
+      // Un épuisement : la réserve passe sous 30 % ; on réarme au-dessus de 60 %.
+      if (this.arme && this.wBal < 0.3 * this.w0) { this.epuisements++; this.arme = false; }
+      else if (!this.arme && this.wBal > 0.6 * this.w0) this.arme = true;
     }
 
     const e = this.etapes[this.i] ?? null;

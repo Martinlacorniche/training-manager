@@ -132,8 +132,13 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
     l.essais = essais.map((s) => s.kg);
     // Les premières séries nettement plus légères que la charge du jour : c'était pour monter.
     const lourd = Math.max(0, ...travail.map((s) => s.kg));
+    // 21/12/2026 : une série à la charge proposée par l'app (ou presque) est une vraie série, même si
+    // on a monté ensuite ; une montée est nettement plus légère (moins de 80 % de la charge du jour).
+    // Exercice nouveau : la montée qui suit les essais reste dans l'escalier (voir plus bas).
+    const pourMonter = (s: Serie) => essais.length > 0 ? s.kg < lourd * 0.9
+      : s.kg < lourd * 0.8 && !(s.kgPrevu != null && s.kgPrevu > 0 && s.kg >= s.kgPrevu * 0.9);
     let k = 0;
-    while (k < travail.length - 1 && travail[k].kg < lourd * 0.9) k++;
+    while (k < travail.length - 1 && pourMonter(travail[k])) k++;
     // Exercice nouveau : la montée qui suit les essais fait partie du même escalier.
     if (essais.length && k) { l.essais.push(...travail.slice(0, k).map((s) => s.kg)); }
     const montees = essais.length ? 0 : k;
@@ -149,6 +154,8 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
       ...Array(plus).fill("plus"),
       ...Array(Math.max(0, prevues - l.faites)).fill("vide"),
     ];
+    // Exercice nouveau : la charge trouvée est celle du travail, pas celle d'un essai trop lourd.
+    if (essais.length && travail.length) l.kg = Math.max(...travail.map((s) => s.kg));
     const premiere = travail[k]?.kg;
     l.departKg = premiere != null && premiere < lourd ? premiere : null;
     for (const a of avant) {

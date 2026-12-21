@@ -68,6 +68,7 @@ export const TRAVAIL: Record<string, Travail> = {
   "mollets-assis": MOLLETS,
   "machine-fessiers": HIP_THRUST,
   "kick-back-poulie": HIP_THRUST,
+  "releve-genou-poulie": t(["hanches"], ["abdos", "quadriceps"]),
   "abducteurs-machine": ABDUCTION,
   "adducteurs-machine": t(["hanches"]),
   "leg-curl-assis": LEG_CURL,

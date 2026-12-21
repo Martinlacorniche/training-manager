@@ -24,6 +24,7 @@ export const CATALOGUE_MOUVEMENTS: EntreeCatalogue[] = [
   {"id":"mollets-assis","label":"MOLLETS ASSIS À LA MACHINE","famille":"Machines","phases":["travail"]},
   {"id":"machine-fessiers","label":"MACHINE À FESSIERS","famille":"Machines","phases":["travail"]},
   {"id":"kick-back-poulie","label":"KICK-BACK FESSIERS À LA POULIE","famille":"Machines","phases":["travail"]},
+  {"id":"releve-genou-poulie","label":"RELEVÉ DE GENOU À LA POULIE","famille":"Machines","phases":["travail"]},
   {"id":"abducteurs-machine","label":"ABDUCTEURS À LA MACHINE","famille":"Machines","phases":["travail"]},
   {"id":"adducteurs-machine","label":"ADDUCTEURS À LA MACHINE","famille":"Machines","phases":["travail"]},
   {"id":"leg-curl-assis","label":"LEG CURL ASSIS","famille":"Machines","phases":["travail"]},

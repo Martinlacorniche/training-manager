@@ -130,6 +130,8 @@ export const TRAVAIL: Record<string, Travail> = {
   "thruster": t(["quadriceps", "epaules"], ["fessiers", "bras"]),
   "swing-kettlebell": t(["fessiers", "ischios"], ["lombaires", "abdos"]),
   "step-up": SQUAT_LIBRE,
+  "montee-marche": SQUAT_LIBRE,
+  "step-down": t(["quadriceps", "fessiers"], ["hanches"]),
   "hip-thrust-halteres": HIP_THRUST,
   "hip-thrust-sans-charge": HIP_THRUST,
   "fente-halteres": FENTE,
@@ -181,6 +183,7 @@ export const TRAVAIL: Record<string, Travail> = {
   "releve-jambes": ABDOS,
   "ciseaux": ABDOS,
   "superman": t(["lombaires"], ["fessiers", "dos"]),
+  "y-au-sol": t(["dos", "epaules"], ["lombaires"]),
   // Jambes & fessiers
   "squat-saute": t(["quadriceps", "fessiers"], ["mollets"]),
   "pistol-squat": SQUAT_LIBRE,

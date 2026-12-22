@@ -12,6 +12,7 @@ import { CaretDown, CaretUp, ChartLine, Clock, Gauge, Heart, Heartbeat, Lightnin
 import { supabase } from "@/lib/supabaseClient";
 import { lectureDeSeance, SELECTABLE_TYPES, type Reading, type SessionType } from "./sessionReading";
 import { dureeMots, lireDessin } from "./dessin-seance";
+import { miniCourbe, type Mini } from "./mini-courbe";
 import { valeurBloc, type EtatBloc } from "./blocs-seance";
 import { SPORT_COULEUR } from "./commun";
 import Superposition from "./Superposition";
@@ -133,7 +134,7 @@ function RessentiForce({ rpe, coach }: { rpe: number; coach: boolean }) {
 }
 
 const ETAT: Record<EtatBloc, { mot: string; couleur: string }> = {
-  tenu: { mot: "✓ tenu", couleur: "#15803d" }, dessous: { mot: "en dessous", couleur: "#b45309" },
+  tenu: { mot: "", couleur: "#15803d" }, dessous: { mot: "en dessous", couleur: "#b45309" },
   dessus: { mot: "au-dessus", couleur: "#1d4ed8" }, pas_fait: { mot: "pas fait", couleur: "#64748b" },
 };
 
@@ -154,7 +155,7 @@ function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string
                 <div className="text-[12.5px] font-bold text-slate-600">{b.mot === "série" ? "Série" : "Bloc"} {i + 1}</div>
                 <div className="whitespace-nowrap text-xl font-extrabold" style={{ color: e.couleur }}>{x.fait == null ? "–" : valeurBloc(x.fait, b.unite)}</div>
                 {x.fc != null && <div className="flex items-center gap-1 text-sm font-extrabold text-slate-800" title={x.fcMax ? `${x.fcMax} au plus haut` : undefined}><Heart size={13} weight="fill" color="#ef4444" aria-label="Cœur" />{x.fc}</div>}
-                <div className="text-xs font-bold" style={{ color: e.couleur }}>{e.mot}</div>
+                {x.etat !== "tenu" && <div className="text-xs font-bold" style={{ color: e.couleur }}>{e.mot}</div>}
               </div>
             );
           })}
@@ -185,16 +186,33 @@ function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string
   );
 }
 
-type Carre = { I: Icon; couleur: string; titre: string; valeur: string };
+/** Le petit dessin au bas d'une vignette : ce qu'elle dit, sans un mot de plus. */
+function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
+  if (m.crans != null) return (
+    <div className="flex h-7 items-end gap-[3px]" aria-hidden>{Array.from({ length: 10 }, (_, i) => <div key={i} className="flex-1 rounded-[3px]" style={{ height: `${35 + i * 7}%`, background: couleur, opacity: i < Math.round(m.crans!) ? 0.9 : 0.18 }} />)}</div>
+  );
+  if (m.part != null) return (
+    <div className="flex h-7 items-center" aria-hidden><div className="h-2.5 w-full overflow-hidden rounded-full" style={{ background: `${couleur}2e` }}><div className="h-full rounded-full" style={{ width: `${Math.min(1, m.part) * 100}%`, background: couleur }} /></div></div>
+  );
+  const c = miniCourbe(m.serie, 100, 28);
+  return (
+    <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="block h-7 w-full" aria-hidden>
+      {c && <><path d={c.surface} fill={couleur} opacity={0.16} /><path d={c.trait} fill="none" stroke={couleur} strokeWidth={2} strokeLinejoin="round" vectorEffect="non-scaling-stroke" /></>}
+    </svg>
+  );
+}
+
+type Carre = { I: Icon; couleur: string; titre: string; valeur: string; mini: Mini };
 const Vignettes4 = ({ v }: { v: Carre[] }) => (
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-    {v.map(({ I, couleur, titre, valeur }) => (
+    {v.map(({ I, couleur, titre, valeur, mini }) => (
       <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3 text-center" style={{ background: `${couleur}1a` }}>
-        <div className="flex items-center justify-center gap-2">
+        <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: couleur }}><I size={16} weight="bold" color="#fff" /></span>
           <span className="truncate text-[13px] font-bold text-slate-600">{titre}</span>
         </div>
-        <div className="mt-1.5 truncate text-[22px] font-extrabold text-slate-900">{valeur}</div>
+        <div className="mb-1.5 mt-1 truncate text-[24px] font-extrabold text-slate-900">{valeur}</div>
+        <MiniDessin m={mini} couleur={couleur} />
       </div>
     ))}
   </div>
@@ -352,14 +370,15 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   // Le temps de lire la FTP et les courbes : rien, plutôt qu'un verdict qui change sous les yeux.
   if (!pret || s === undefined) return <div className={`${CARTE} h-40 animate-pulse`} />;
   const min = (sec: number) => dureeMots(Math.round(sec / 60) * 60);
+  const prevuS = (Number(sess.prescribed_hour) || 0) * 3600;
   const quatre = [
-    durSec != null ? { I: Clock, couleur: "#2563eb", titre: "Durée", valeur: min(durSec) } : null,
-    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10` } : null,
-    sess.strava_avg_hr != null ? { I: Heartbeat, couleur: "#ef4444", titre: "Cœur", valeur: `${Math.round(sess.strava_avg_hr)}` } : null,
-    velo && sess.strava_avg_watts != null ? { I: Lightning, couleur: "#7c3aed", titre: "Puissance", valeur: `${Math.round(sess.strava_avg_watts)} W` }
-      : run && s?.avg_pace != null ? { I: Gauge, couleur: SPORT_COULEUR[sess.sport] ?? C.blue, titre: "Allure", valeur: `${mmss(s.avg_pace)}/km` }
-      : swim && sess.strava_pace_100 != null ? { I: Gauge, couleur: "#0891b2", titre: "Allure", valeur: `${mmss(sess.strava_pace_100)}/100 m` }
-      : Number(sess.strava_distance) > 0 ? { I: Path, couleur: "#16a34a", titre: "Distance", valeur: `${virgule(sess.strava_distance)} km` } : null,
+    durSec != null ? { I: Clock, couleur: "#2563eb", titre: "Durée", valeur: min(durSec), mini: { part: prevuS > 0 ? durSec / prevuS : 1 } } : null,
+    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10`, mini: { crans: Number(sess.rpe) } } : null,
+    sess.strava_avg_hr != null ? { I: Heartbeat, couleur: "#ef4444", titre: "Cœur", valeur: `${Math.round(sess.strava_avg_hr)}`, mini: { serie: s?.hr } } : null,
+    velo && sess.strava_avg_watts != null ? { I: Lightning, couleur: "#7c3aed", titre: "Puissance", valeur: `${Math.round(sess.strava_avg_watts)} W`, mini: { serie: s?.watts } }
+      : run && s?.avg_pace != null ? { I: Gauge, couleur: SPORT_COULEUR[sess.sport] ?? C.blue, titre: "Allure", valeur: `${mmss(s.avg_pace)}/km`, mini: { serie: s?.v } }
+      : swim && sess.strava_pace_100 != null ? { I: Gauge, couleur: "#0891b2", titre: "Allure", valeur: `${mmss(sess.strava_pace_100)}/100 m`, mini: { serie: s?.v } }
+      : Number(sess.strava_distance) > 0 ? { I: Path, couleur: "#16a34a", titre: "Distance", valeur: `${virgule(sess.strava_distance)} km`, mini: { serie: s?.v } } : null,
   ].filter((x): x is NonNullable<typeof x> => !!x);
   const chiffres = [
     force && sess.strava_avg_hr != null ? [`${Math.round(sess.strava_avg_hr)}`, "cœur moyen"] : null,

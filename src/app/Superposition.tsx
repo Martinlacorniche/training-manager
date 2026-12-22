@@ -78,9 +78,6 @@ export default function Superposition({ workoutText, ftp, t, watts, hr, compact 
         {s.puissance && <span className="flex items-center gap-1.5"><span className="inline-block w-3.5 h-[3px] rounded" style={{ background: VIOLET }} />{soi ? "Ta" : "Sa"} puissance{s.unite === "W" ? " (W)" : ""}</span>}
         {s.cardio && <span className="flex items-center gap-1.5"><span className="inline-block w-3.5 h-[3px] rounded" style={{ background: "#f87171" }} />{soi ? "Ton" : "Son"} cœur (bpm)</span>}
       </div>
-      {!compact && etiquettes && s.blocs.some((b) => b.niveau !== "tranquille" && b.fait != null) && (
-        <p className="mt-1.5 text-xs font-semibold text-slate-400">Au-dessus de chaque effort : les watts moyens tenus. En vert, pile ce qui était prévu ; en orange, en dessous ; en bleu, au-dessus.</p>
-      )}
       {s.formeSeule && <p className="mt-1.5 text-xs font-semibold text-slate-400">Sans FTP, le dessin montre juste la forme de la séance.</p>}
     </div>
   );

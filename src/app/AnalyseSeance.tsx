@@ -185,17 +185,16 @@ function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string
   );
 }
 
-type Carre = { I: Icon; couleur: string; titre: string; valeur: string; sous: string };
+type Carre = { I: Icon; couleur: string; titre: string; valeur: string };
 const Vignettes4 = ({ v }: { v: Carre[] }) => (
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-    {v.map(({ I, couleur, titre, valeur, sous }) => (
+    {v.map(({ I, couleur, titre, valeur }) => (
       <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3" style={{ background: `${couleur}1a` }}>
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: couleur }}><I size={16} weight="bold" color="#fff" /></span>
           <span className="truncate text-[13px] font-bold text-slate-600">{titre}</span>
         </div>
         <div className="mt-1.5 truncate text-[22px] font-extrabold text-slate-900">{valeur}</div>
-        {sous && <div className="text-[12.5px] font-semibold leading-snug text-slate-500">{sous}</div>}
       </div>
     ))}
   </div>
@@ -350,22 +349,21 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   const gapMoy = s?.gap ? (() => { const p = s.gap.filter((x) => x > 0.5); return p.length ? Math.round(1000 / (p.reduce((a, b) => a + b, 0) / p.length)) : null; })() : null;
   const aW = !!s?.watts?.some((w) => w > 0), aV = !!s?.v?.some((x) => x > 0), aCad = !!s?.cad?.some((x) => x > 0), aFc = !!s?.hr?.some((x) => x > 0);
   const dessin = !force && lireDessin(sess.workout_text, ftp).length >= 2;
-  const prevuH = Number(sess.prescribed_hour) || 0;
   // Le temps de lire la FTP et les courbes : rien, plutôt qu'un verdict qui change sous les yeux.
   if (!pret || s === undefined) return <div className={`${CARTE} h-40 animate-pulse`} />;
   const min = (sec: number) => dureeMots(Math.round(sec / 60) * 60);
   const quatre = [
-    durSec != null ? { I: Clock, couleur: "#2563eb", titre: "Durée", valeur: min(durSec), sous: prevuH ? `prévu ${min(prevuH * 3600)}` : "" } : null,
-    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10`, sous: reading?.coherence === "couteux" ? "plus dur que l'effort mesuré" : reading?.coherence === "facile" ? "facile pour cet effort" : reading?.coherence === "aligne" ? "normal pour cette séance" : "" } : null,
-    sess.strava_avg_hr != null ? { I: Heartbeat, couleur: "#ef4444", titre: "Cœur", valeur: `${Math.round(sess.strava_avg_hr)}`, sous: hrMax ? `${hrMax} au plus haut` : "" } : null,
-    velo && sess.strava_avg_watts != null ? { I: Lightning, couleur: "#7c3aed", titre: "Puissance", valeur: `${Math.round(sess.strava_avg_watts)} W`, sous: "toute la sortie" }
-      : run && s?.avg_pace != null ? { I: Gauge, couleur: SPORT_COULEUR[sess.sport] ?? C.blue, titre: "Allure", valeur: `${mmss(s.avg_pace)}/km`, sous: "toute la sortie" }
-      : swim && sess.strava_pace_100 != null ? { I: Gauge, couleur: "#0891b2", titre: "Allure", valeur: `${mmss(sess.strava_pace_100)}/100 m`, sous: "toute la séance" }
-      : Number(sess.strava_distance) > 0 ? { I: Path, couleur: "#16a34a", titre: "Distance", valeur: `${virgule(sess.strava_distance)} km`, sous: "" } : null,
+    durSec != null ? { I: Clock, couleur: "#2563eb", titre: "Durée", valeur: min(durSec) } : null,
+    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10` } : null,
+    sess.strava_avg_hr != null ? { I: Heartbeat, couleur: "#ef4444", titre: "Cœur", valeur: `${Math.round(sess.strava_avg_hr)}` } : null,
+    velo && sess.strava_avg_watts != null ? { I: Lightning, couleur: "#7c3aed", titre: "Puissance", valeur: `${Math.round(sess.strava_avg_watts)} W` }
+      : run && s?.avg_pace != null ? { I: Gauge, couleur: SPORT_COULEUR[sess.sport] ?? C.blue, titre: "Allure", valeur: `${mmss(s.avg_pace)}/km` }
+      : swim && sess.strava_pace_100 != null ? { I: Gauge, couleur: "#0891b2", titre: "Allure", valeur: `${mmss(sess.strava_pace_100)}/100 m` }
+      : Number(sess.strava_distance) > 0 ? { I: Path, couleur: "#16a34a", titre: "Distance", valeur: `${virgule(sess.strava_distance)} km` } : null,
   ].filter((x): x is NonNullable<typeof x> => !!x);
   const chiffres = [
     force && sess.strava_avg_hr != null ? [`${Math.round(sess.strava_avg_hr)}`, "cœur moyen"] : null,
-    force && hrMax != null ? [`${hrMax}`, "cœur max"] : null,
+    hrMax != null ? [`${hrMax}`, "cœur max"] : null,
     Number(sess.strava_distance) > 0 ? [`${virgule(sess.strava_distance)} km`, "distance"] : null,
     velo && avgSpeedKmh ? [`${virgule(avgSpeedKmh)} km/h`, "vitesse"] : null,
     !swim && Number(sess.strava_elevation) > 0 ? [`${Math.round(sess.strava_elevation)} m`, "montée"] : null,

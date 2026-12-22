@@ -24,7 +24,8 @@ export type EtapeDessin = {
   secondes: number;          // largeur du dessin (estimée si la ligne est une distance)
   dureeLue: boolean;         // false = distance : durée estimée
   metres: number | null;
-  allure: string | null;     // « 4:20/km »
+  nom?: string;              // mots écrits avant la durée (« Allure plaisir 2m ») : dits à la place du mot d'effort
+  allure: string | null;     // « 4:20/km » ou « 5:00-5:20/km »
   pct: [number, number] | null; // % de la puissance seuil (vélo), [bas, haut] ; une rampe ou une plage a deux bornes
   cadence: number | null;    // tours de pédale par minute si la ligne la donne
   niveau: Niveau;
@@ -92,19 +93,25 @@ type Brute = { section: string; fois: number; jeton: string; ligne: string };
 
 function etapeDe(b: Brute): Omit<EtapeDessin, "niveau" | "degre" | "hauteur"> | null {
   const mots = b.ligne.replace(/^press\s+lap\s+/i, "").split(/\s+/);
-  const jeton = (mots[0] ?? "").toLowerCase();
-  const allureTxt = ALLURE.exec(b.ligne);
-  const allure = allureTxt ? `${Number(allureTxt[1])}:${allureTxt[2]}/km` : null;
+  // La durée peut suivre un nom (« Côte 12s », « Allure plaisir 2m 5:20/km-5:00/km ») : 22/12/2026,
+  // sans ça toute la séance restait en texte.
+  const estMesure = (m: string) => { const x = m.toLowerCase(), d = DUREE.exec(x); return !!(d && (d[1] || d[2] || d[3])) || DISTANCE.test(x); };
+  const rang = Math.max(0, mots.findIndex(estMesure));
+  const jeton = (mots[rang] ?? "").toLowerCase();
+  const nom = rang > 0 ? { nom: mots.slice(0, rang).join(" ").slice(0, 40) } : {};
+  const allures = [...b.ligne.matchAll(new RegExp(ALLURE, "g"))].slice(0, 2).map((m) => `${Number(m[1])}:${m[2]}`)
+    .sort((a, c) => secondesAllure(`${a}/km`)! - secondesAllure(`${c}/km`)!);
+  const allure = allures.length ? `${[...new Set(allures)].join("-")}/km` : null;
   const pct = lirePct(b.ligne), cadence = lireCadence(b.ligne), watts = pct ? null : lireWatts(b.ligne);
   const d = DUREE.exec(jeton);
   if (d && (d[1] || d[2] || d[3])) {
-    return { secondes: Number(d[1] ?? 0) * 3600 + Number(d[2] ?? 0) * 60 + Number(d[3] ?? 0), dureeLue: true, metres: null, allure, pct, cadence, watts };
+    return { secondes: Number(d[1] ?? 0) * 3600 + Number(d[2] ?? 0) * 60 + Number(d[3] ?? 0), dureeLue: true, metres: null, ...nom, allure, pct, cadence, watts };
   }
   const k = DISTANCE.exec(jeton);
   if (k) {
     const km = Number(k[1].replace(",", ".")) / (k[2] === "mtr" ? 1000 : 1);
     const parKm = allure ? secondesAllure(allure)! : ALLURE_DEFAUT;
-    return { secondes: Math.max(1, Math.round(km * parKm)), dureeLue: false, metres: Math.round(km * 1000), allure, pct, cadence, watts };
+    return { secondes: Math.max(1, Math.round(km * parKm)), dureeLue: false, metres: Math.round(km * 1000), ...nom, allure, pct, cadence, watts };
   }
   return null;
 }
@@ -211,13 +218,13 @@ export function dureeMots(s: number): string {
 }
 const metresMots = (m: number) => (m >= 2000 && m % 1000 === 0 ? `${m / 1000} km` : `${m} m`);
 export const effortMots = (e: EtapeDessin) => (e.metres != null ? metresMots(e.metres) : dureeMots(e.secondes));
-const motDe = (e: EtapeDessin) => DEGRE_MOTS[e.degre];
+const motDe = (e: EtapeDessin) => e.nom ? e.nom.charAt(0).toLowerCase() + e.nom.slice(1) : DEGRE_MOTS[e.degre];
 const plusDur = (es: EtapeDessin[]) => es.reduce((m, e) => (e.degre > m.degre ? e : m), es[0]);
 
 export type LigneLegende = { niveau: Niveau; texte: string; valeur: string | null; petit: boolean };
 
 type Bloc = { etapes: EtapeDessin[]; fois: number };
-const memeEtape = (a: EtapeDessin, b: EtapeDessin) => a.secondes === b.secondes && a.degre === b.degre && a.metres === b.metres;
+const memeEtape = (a: EtapeDessin, b: EtapeDessin) => a.secondes === b.secondes && a.degre === b.degre && a.metres === b.metres && a.nom === b.nom;
 /** Regroupe les motifs qui se répètent à la suite (A B A B A B C → [A B]×3, C). */
 export function regrouper(etapes: EtapeDessin[]): Bloc[] {
   const out: Bloc[] = [];

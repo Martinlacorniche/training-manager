@@ -36,6 +36,7 @@ import GrossesseRdv, { IconeGenre } from "../GrossesseRdv";
 import { rdvDuPlanning, maGrossesse, superposerAdaptees, adapter, ROSE, ROSE_FOND, heureCourte, type RdvGrossesse, type Adaptable } from "../grossesse";
 import AdapterSeance from "../AdapterSeance";
 import DessinSeance, { useFtp } from "../DessinSeance";
+import Vignettes from "../Vignettes";
 import { lireDessin } from "../dessin-seance";
 import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, duree, etatSeance } from "../commun";
 
@@ -316,6 +317,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
                 <span className="w-2 h-6 bg-emerald-500 rounded-full"/> Valider la séance
             </h3>
 
+            {!isDone && <Vignettes seance={initial} />}
             {/* Séance de vélo pas encore faite : la lancer sur le home-trainer (31/10/2026) */}
             {initial.sport === "Vélo" && initial.status !== "valide" && (
               <a href={`/home-trainer?seance=${initial.id}`} className="flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-extrabold text-white hover:bg-blue-500">🚴 Faire sur le home-trainer</a>
@@ -412,7 +414,8 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
               <a href={`/seance/${initial.id}`} className="inline-block text-sm font-bold text-blue-600 hover:underline">Analyse détaillée →</a>
             )}
 
-            {stravaConnected && !initial!.strava_activity_id && (
+            {/* Une séance à venir n'a pas encore de sortie à relier (22/12/2026) */}
+            {stravaConnected && !initial!.strava_activity_id && (initial!.date ?? "") <= new Date().toLocaleDateString("sv-SE") && (
               <button type="button" onClick={() => { setSyncMode("sync"); setSyncOpen(true); }}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-orange-300 bg-orange-50 text-orange-600 font-bold hover:bg-orange-100">
                 <ArrowsClockwise size={16}/> Forcer la synchro Strava

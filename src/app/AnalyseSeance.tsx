@@ -189,8 +189,8 @@ type Carre = { I: Icon; couleur: string; titre: string; valeur: string };
 const Vignettes4 = ({ v }: { v: Carre[] }) => (
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
     {v.map(({ I, couleur, titre, valeur }) => (
-      <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3" style={{ background: `${couleur}1a` }}>
-        <div className="flex items-center gap-2">
+      <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3 text-center" style={{ background: `${couleur}1a` }}>
+        <div className="flex items-center justify-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: couleur }}><I size={16} weight="bold" color="#fff" /></span>
           <span className="truncate text-[13px] font-bold text-slate-600">{titre}</span>
         </div>

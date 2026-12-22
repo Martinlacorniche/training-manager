@@ -380,7 +380,9 @@ export class Moteur {
     // (moins d'une minute) se rattrapent : une seconde = un point, toujours.
     if (this.pause === "non" && !this.fini && now - this.dernierPoint >= PAS) {
       const manque = this.dernierPoint && now - this.dernierPoint <= 60_000 ? Math.floor((now - this.dernierPoint) / PAS) : 1;
-      const kmh = this.col ? this.kmh : this.frais(this.ht.t, now) && this.ht.kmh ? this.ht.kmh : vitesseDepuisWatts(w ?? 0, this.masse);
+      // Jamais la vitesse envoyée par le home-trainer : c'est celle de sa roue, elle suit le
+      // pignon et pas l'effort (13 km pour 44 min de tempo, 22/12/2026). Tes watts, sur le plat.
+      const kmh = this.col ? this.kmh : vitesseDepuisWatts(w ?? 0, this.masse);
       for (let n = manque; n >= 1; n--) {
         const ts = n === 1 ? now : now - (n - 1) * PAS;
         if (this.col) this.m = this.dCol;

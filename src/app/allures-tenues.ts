@@ -13,6 +13,7 @@ export type BlocAllure = {
   cible: [number, number] | null; // s/km : [vite, lent] ; null = étape sans allure écrite
   fait: number | null;            // s/km vraiment couru
   verdict: "oui" | "vite" | "lent" | null;
+  debut: number; fin: number;     // secondes depuis le départ (tours de la montre, sinon le plan)
 };
 export type AlluresTenues = {
   blocs: BlocAllure[];            // seulement les étapes qui ont une allure écrite
@@ -21,7 +22,7 @@ export type AlluresTenues = {
   phrase: string;
 };
 
-const MARGE = 5;                   // s/km de tolérance de chaque côté de la plage
+export const MARGE = 5;                   // s/km de tolérance de chaque côté de la plage
 const DUREE = /^(?:(\d+)h)?(?:(\d+)m(?!tr))?(?:(\d+)s)?$/;
 const DISTANCE = /^(\d+(?:[.,]\d+)?)(mtr|km)$/;
 const PLAGE = /(\d{1,2}):(\d{2})\/km(?:\s*-\s*(\d{1,2}):(\d{2})\/km)?\s*pace/i;
@@ -106,7 +107,12 @@ export function alluresTenues({ workoutText, tours, t, v }: {
   }
   if (!faits) return null;
   const blocs: BlocAllure[] = [];
-  etapes.forEach((e, i) => { if (e.cible) blocs.push({ cible: e.cible, fait: faits![i], verdict: juger(faits![i], e.cible) }); });
+  let x = 0;
+  etapes.forEach((e, i) => {
+    const debut = x;
+    x += source === "tours" ? tours![i].t : e.secondes!;
+    if (e.cible) blocs.push({ cible: e.cible, fait: faits![i], verdict: juger(faits![i], e.cible), debut, fin: x });
+  });
   const jugés = blocs.filter((b) => b.verdict);
   if (!jugés.length) return null;
   const vite = jugés.filter((b) => b.verdict === "vite").length;

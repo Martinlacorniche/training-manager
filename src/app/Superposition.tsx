@@ -29,8 +29,9 @@ export default function Superposition({ workoutText, ftp, t, watts, hr, compact 
     return () => ro.disconnect();
   }, []);
   const s = useMemo(() => superposer({ workoutText, ftp, t, watts, hr }), [workoutText, ftp, t, watts, hr]);
-  const G = compact ? 26 : 34, D = s?.cardio ? (compact ? 26 : 32) : 6, H = compact ? 110 : 220, HT = compact ? 12 : 18, BAS = 18;
+  const G = compact ? 26 : 34, D = s?.cardio ? (compact ? 26 : 32) : 6, HT = compact ? 12 : 18, BAS = 18;
   const L = Math.max(120, largeur - G - D);
+  const H = compact ? 110 : Math.round(Math.min(200, Math.max(115, L * 0.28)));   // plus large que haut, même au téléphone
   const g = useMemo(() => (s ? geometrie(s, L, H) : null), [s, L, H]);
   if (!s || (!s.blocs.length && !s.puissance)) return null;
   const etiquettes = !!s.puissance && s.unite === "W" && !s.formeSeule;
@@ -56,7 +57,8 @@ export default function Superposition({ workoutText, ftp, t, watts, hr, compact 
             {g.finPrevue != null && <line x1={g.finPrevue} x2={g.finPrevue} y1={0} y2={H} stroke={GRIS} strokeDasharray="2 3" />}
             {g.cardio && <path d={g.cardio} stroke={COEUR} strokeOpacity={0.45} strokeWidth={1.5} fill="none" />}
             {g.puissance && <path d={g.puissance} stroke={VIOLET} strokeWidth={compact ? 1.6 : 2} fill="none" strokeLinejoin="round" />}
-            {etiquettes && g.blocs.map((b, i) => {
+            {etiquettes && g.efforts.map((e, i) => <text key={`b${i}`} x={e.cx} y={Math.max(-4, e.haut - 5)} fontSize={compact ? fs + 1 : 13} fontWeight={800} fill={TENU[e.etat]} stroke="#fff" strokeWidth={4} strokeLinejoin="round" paintOrder="stroke" textAnchor="middle">{e.fait}{compact && g.efforts.length > 4 ? "" : " W"}</text>)}
+            {etiquettes && !g.efforts.length && g.blocs.map((b, i) => {
               const tenu = blocTenu(b);
               if (!tenu || b.niveau === "tranquille" || b.large < (compact ? 24 : 30)) return null;
               return <text key={`e${i}`} x={b.cx} y={Math.max(-4, b.haut - 5)} fontSize={fs + 0.5} fontWeight={800} fill={TENU[tenu]} textAnchor="middle">{b.fait}{compact ? "" : " W"}</text>;

@@ -1,4 +1,6 @@
 "use client";
+import { ListNumbers } from "@phosphor-icons/react";
+import { Repli } from "./AnalyseSeance";
 import React, { useEffect, useState } from "react";
 import { supabase } from "@/lib/supabaseClient";
 import InfoWbgt from "./InfoWbgt";
@@ -183,7 +185,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
       )}
 
       {series.length > 1 && (
-        <Carte titre="Tour par tour">
+        <Repli I={ListNumbers} titre="Tour par tour" valeur={`${series.length} tours`}>
           <p className="text-xs text-slate-400">Les tours enregistrés par ta montre. En gris, les récupérations.</p>
           <div className="overflow-x-auto">
             <table className="w-full text-sm whitespace-nowrap">
@@ -224,7 +226,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
             « Allure à plat » : ce que vaut ton allure une fois montées et descentes retirées. « Chaleur » : l&apos;indice qui compte l&apos;humidité et le soleil.
             {dynamiques ? " Temps au sol, appui et rebond : mesurés par ta montre." : ""}
           </p>
-        </Carte>
+        </Repli>
       )}
     </div>
   );

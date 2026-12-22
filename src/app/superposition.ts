@@ -8,6 +8,7 @@
 // la copie — garder les deux identiques.
 // ─────────────────────────────────────────────────────────────────────────
 import { lireDessin, type Niveau } from "./dessin-seance";
+import { blocsPuissance, type BlocsSeance } from "./blocs-seance";
 
 // Mêmes hauteurs que le dessin (components/seance/DessinSeance.tsx) quand une
 // étape n'a pas de pourcentage ; hauteurDe (dessin-seance.ts) à l'envers :
@@ -30,6 +31,7 @@ export type Superposition = {
   formeSeule: boolean;            // vrai si les blocs ne sont qu'une forme (pas de FTP pour les placer en watts)
   haut: number;                   // haut de l'axe (même unité que les blocs)
   blocs: BlocPrevu[];
+  efforts: BlocsSeance["blocs"];  // les blocs jugés (watts) ; le prévu est calé dessus
   puissance: [number, number][] | null;  // [s, W], lissée
   cardio: [number, number][] | null;     // [s, bpm], lissé
   fcBas: number; fcHaut: number;
@@ -100,10 +102,20 @@ export function superposer({ workoutText, ftp, t, watts, hr, fenetre = 30 }: {
     formeSeule = true;
     return e.hauteur * ref130;
   };
+  // Le prévu se cale sur les blocs retrouvés dans la sortie : un échauffement plus court ne décale plus tout.
+  const efforts = aW ? blocsPuissance({ workoutText, ftp: f, t, watts, hr })?.blocs ?? [] : [];
+  const reperes: [number, number][] = [[0, 0]];
+  for (const b of efforts) if (b.debut != null) reperes.push([b.prevuDebut, b.debut], [b.prevuFin, Math.max(b.debut + 1, b.fin!)]);
+  const caler = (p: number): number => {
+    let i = reperes.length - 1;
+    while (i > 0 && reperes[i][0] > p) i--;
+    const [p0, r0] = reperes[i], suivant = reperes[i + 1];
+    return suivant && suivant[0] > p0 ? r0 + ((p - p0) * (suivant[1] - r0)) / (suivant[0] - p0) : r0 + p - p0;
+  };
   let x = 0;
   const blocs: BlocPrevu[] = etapes.map((e) => {
-    const debut = x, fin = x + e.secondes;
-    x = fin;
+    const debut = caler(x), fin = caler(x + e.secondes);
+    x += e.secondes;
     let fait: number | null = null;
     if (aW) {
       // Le début du bloc ne compte pas : la puissance met quelques secondes à monter.
@@ -119,7 +131,7 @@ export function superposer({ workoutText, ftp, t, watts, hr, fenetre = 30 }: {
   const maxBloc = Math.max(0, ...blocs.map((b) => Math.max(b.de, b.a)));
   const haut = unite === "relatif" ? 1.1 : arrondiHaut(Math.max(maxBloc, maxP, f ? f * 1.15 : 0, 100) * 1.06, 50);
   return {
-    duree: Math.max(dureePrevue, dureeFaite, 1), dureePrevue, dureeFaite,
+    duree: Math.max(blocs.length ? blocs[blocs.length - 1].fin : 0, dureeFaite, 1), efforts, dureePrevue, dureeFaite,
     unite, formeSeule, haut, blocs, puissance, cardio, fcBas, fcHaut, ftp: f,
   };
 }
@@ -132,6 +144,7 @@ export type Geometrie = {
   cardio: string | null;
   yGrad: { y: number; texte: string }[];      // graduations de gauche (watts)
   fcGrad: { y: number; texte: string }[];     // graduations de droite (bpm)
+  efforts: { cx: number; haut: number; fait: number; etat: "oui" | "dessous" | "dessus" }[];   // une étiquette par bloc fait
   xGrad: { x: number; texte: string }[];      // minutes
   ftpY: number | null;
   finPrevue: number | null;       // x de la fin du prévu, si le fait a duré plus longtemps
@@ -164,13 +177,17 @@ export function geometrie(s: Superposition, L: number, H: number): Geometrie {
   const min = s.duree / 60;
   const pasX = min > 150 ? 30 : min > 75 ? 15 : min > 30 ? 10 : 5;
   const xGrad = Array.from({ length: Math.floor(min / pasX) + 1 }, (_, i) => i * pasX).map((m) => ({ x: X(m * 60), texte: m ? `${m}′` : "0" }));
+  const efforts = s.efforts.filter((e) => e.debut != null).map((e) => ({
+    cx: (X(e.debut!) + X(e.fin!)) / 2, haut: Math.min(...s.blocs.filter((b) => b.fin > e.debut! + 1 && b.debut < e.fin! - 1).map((b) => Y(Math.max(b.de, b.a)))), fait: e.fait!,
+    etat: e.etat === "tenu" ? "oui" as const : e.etat as "dessous" | "dessus",
+  }));
   return {
-    blocs,
+    blocs, efforts,
     puissance: s.puissance ? chemin(s.puissance.map(([t, w]) => [X(t), Y(w)])) : null,
     cardio: s.cardio ? chemin(s.cardio.map(([t, b]) => [X(t), YF(b)])) : null,
     yGrad, fcGrad, xGrad,
     ftpY: s.unite === "W" && s.ftp ? Y(s.ftp) : null,
-    finPrevue: s.blocs.length && s.dureeFaite > s.dureePrevue + 30 ? X(s.dureePrevue) : null,
+    finPrevue: s.blocs.length && s.dureeFaite > s.blocs[s.blocs.length - 1].fin + 30 ? X(s.blocs[s.blocs.length - 1].fin) : null,
   };
 }
 

@@ -6,6 +6,8 @@
 // d'analyse ET la future page Progression (mêmes buckets).
 // ─────────────────────────────────────────────────────────────────────────
 
+import { blocsDe, valeurBloc, verdictBlocs, type BlocsSeance } from "./blocs-seance";
+
 export type SessionType =
   | "recup" | "endurance" | "sortie_longue" | "tempo" | "seuil" | "vma" | "competition" | "libre";
 
@@ -25,6 +27,9 @@ export type Reading = {
   domZone: number | null;              // zone FC dominante, 0-based
   effortWord: string | null;           // facile / tempo / soutenue / rapide
   driftWord: string | null;            // stable / légère / élevée
+  blocs?: BlocsSeance | null;          // les efforts prévus, retrouvés et jugés un par un (22/12/2026)
+  titre?: string;                      // la phrase tirée des blocs ; absente sans bloc
+  prevu?: string;                      // « Prévu : 246 W par bloc »
 };
 
 export type ReadingInput = {
@@ -379,9 +384,9 @@ export function buildReading(inp: ReadingInput): Reading {
 export type SeancePourLecture = {
   sport?: string | null; intensity?: string | null; title?: string | null; planned_inter?: string | null; planned_hour?: number | null;
   strava_time_in_zone?: number[] | null; strava_hr_drift?: number | null; rpe?: number | null;
-  session_type?: string | null; strava_tss?: number | null; test?: unknown;
+  session_type?: string | null; strava_tss?: number | null; test?: unknown; workout_text?: string | null;
 };
-export type CourbesPourLecture = { t?: number[] | null; v?: number[] | null; gap?: number[] | null; power_curve?: Record<string, number> | null };
+export type CourbesPourLecture = { t?: number[] | null; v?: number[] | null; gap?: number[] | null; power_curve?: Record<string, number> | null; watts?: number[] | null; hr?: number[] | null; laps?: { t: number; d: number }[] | null };
 
 /** Meilleure vitesse SOUTENUE (~45 s glissantes) en course/trail, en km/h. Trail : allure ajustée pente. */
 export function vitesseSoutenue(sport: string | null | undefined, s: CourbesPourLecture | null | undefined, durSec: number | null): number | null {
@@ -408,10 +413,20 @@ export function lectureDeSeance(sess: SeancePourLecture, s: CourbesPourLecture |
   const durSec = s?.t?.length ? s.t[s.t.length - 1] : (sess.planned_hour ? sess.planned_hour * 3600 : null);
   // Durée EN MOUVEMENT (somme des zones) : le temps écoulé compte les pauses.
   const movingSec = (sess.strava_time_in_zone || []).reduce((a, b) => a + (b || 0), 0) || durSec;
-  return buildReading({
+  const r = buildReading({
     sport: sess.sport ?? undefined, intensity: sess.intensity ?? undefined, title: sess.title ?? undefined, plannedInter: sess.planned_inter ?? undefined,
     durationSec: movingSec, timeInZone: sess.strava_time_in_zone, hrDrift: sess.strava_hr_drift, rpe: sess.rpe,
     sessionType: sess.session_type, vmaKmh, peakSpeedKmh: vitesseSoutenue(sess.sport, s, durSec),
     ftpW, tss: sess.strava_tss, powerCurve: s?.power_curve, test: !!sess.test,
   });
+  // Un plan avec des blocs chiffrés : c'est lui le juge, bloc par bloc.
+  const blocs = blocsDe(sess, s, ftpW);
+  if (!blocs) return r;
+  const v = verdictBlocs(blocs), faits = blocs.blocs.filter((b) => b.fait != null);
+  const moy = (k: "fait" | "prevu") => valeurBloc(faits.reduce((a, b) => a + b[k]!, 0) / faits.length, blocs.unite);
+  return {
+    ...r, blocs, titre: v.titre, prevu: v.prevu, conformity: v.conformity, conformityLabel: CONF_LABEL[v.conformity],
+    conformityWhy: `${moy("fait")} de moyenne sur les ${blocs.mot}s faits, pour ${moy("prevu")} demandés`.replace("séries faits", "séries faites"),
+    conformitySource: blocs.unite === "W" ? "puissance" : "allure",
+  };
 }

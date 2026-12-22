@@ -193,6 +193,7 @@ export function EcranCol({ etat, col, poids, zoneFc, record, situation, rivaux =
           <div className="flex gap-2 mt-3 flex-wrap">
             {wkg && <Pastille icone={mdiSpeedometer} texte={`${wkg} W/kg`} />}
             <Pastille icone={mdiSpeedometer} texte={`${c.kmh.toFixed(1).replace(".", ",")} km/h`} />
+            {etat.wCapteur3s != null && <Pastille icone={mdiSpeedometer} texte={`capteur ${etat.wCapteur3s} W`} />}
           </div>
         </div>
         <Carte className="col-span-2 lg:col-span-3 flex flex-col justify-center">

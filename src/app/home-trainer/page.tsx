@@ -699,7 +699,7 @@ function HomeTrainer() {
                 )}
                 {etat.pause === "non" && <Jauge w={etat.w3s} cible={etat.cible} />}
                 <p className="text-center text-[16px] lg:text-[19px] font-black text-white/95">
-                  {wkg ? `${wkg} W/kg` : "moyenne 3 s"}
+                  {wkg ? `${wkg} W/kg` : "moyenne 3 s"}{etat.wCapteur3s != null ? ` · capteur ${etat.wCapteur3s} W` : ""}
                 </p>
                 {rebours != null && (
                   <div className="pointer-events-none absolute inset-0 !m-0 flex flex-col items-center justify-center bg-slate-900/55">

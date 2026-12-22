@@ -50,7 +50,8 @@ export type Etat = {
   pause: "non" | "manuelle" | "auto"; fini: boolean; erg: boolean; ajust: number; pente: number;
   alerte: string | null; attendLap: boolean;
   reserve: number | null;   // part de la réserve au-dessus de la puissance critique (0 à 1), si connue
-  w3s: number | null;       // puissance lissée sur 3 s : celle qu'on affiche
+  w3s: number | null;       // puissance lissée sur 3 s : celle qu'on affiche (le home-trainer)
+  wCapteur3s: number | null; // capteur de puissance, lissé sur 3 s, affiché à côté (null sans capteur)
   cad4s: number | null;     // cadence lissée sur 3 s : celle qu'on affiche
   tour: Moyennes;           // le tour (l'étape) en cours
   tourPrec: Moyennes | null;
@@ -155,11 +156,11 @@ export class Moteur {
   private m = 0;                // distance (m)
   private recents: { t: number; w: number }[] = [];   // pour la puissance 3 s
   private recentsCad: Mesure[] = [];                    // pour la cadence 3 s
+  private recentsPed: Mesure[] = [];                    // capteur de puissance 3 s, affiché à côté
   // Mesures : la plus récente de chaque source, avec son heure
   private ht: { w?: number; cad?: number; kmh?: number; t: number } = { t: 0 };
   private ped: { w?: number; cad?: number; t: number } = { t: 0 };
   private cardio: { bpm?: number; t: number } = { t: 0 };
-  private match: { ht: number; ped: number }[] = [];
 
   private masse: number;
   private cp: number | null;
@@ -208,9 +209,12 @@ export class Moteur {
 
   // Une mesure de plus de 3 s est périmée (capteur perdu, pédalier à l'arrêt).
   private frais = (t0: number, now: number) => now - t0 < 3000;
+  // Le home-trainer se règle sur sa propre mesure : c'est elle qu'on affiche et qu'on garde.
+  // Le capteur de puissance est montré à côté, il ne pilote plus rien (Martin, 22/12/2026 :
+  // capteur qui lisait bas → home-trainer recalé jusqu'à +15 %, séance trop dure).
   private wattsMesures(now: number) {
-    if (this.frais(this.ped.t, now) && this.ped.w != null) return this.ped.w;
-    return this.frais(this.ht.t, now) ? this.ht.w ?? null : null;
+    if (this.frais(this.ht.t, now) && this.ht.w != null) return this.ht.w;
+    return this.frais(this.ped.t, now) ? this.ped.w ?? null : null;
   }
   private cadenceMesuree(now: number) {
     if (this.frais(this.ped.t, now) && this.ped.cad != null) return this.ped.cad;
@@ -276,6 +280,8 @@ export class Moteur {
     while (this.recents.length && now - this.recents[0].t > 3000) this.recents.shift();
     const w3s = this.recents.length ? Math.round(this.recents.reduce((a, x) => a + x.w, 0) / this.recents.length) : null;
     pousser(this.recentsCad, now, cad, 3000);
+    pousser(this.recentsPed, now, this.frais(this.ped.t, now) ? this.ped.w ?? null : null, 3000);
+    const wCapteur3s = moyenne(this.recentsPed);
     const cad4s = moyenne(this.recentsCad);
     const pedale = (cad ?? 0) >= 20 || (w ?? 0) > 30;
 
@@ -292,7 +298,9 @@ export class Moteur {
       const p = this.pause === "non" ? (w ?? 0) : 0;
       this.travailJ += p * dt * poidsTravail(p, this.cp);
       const f = fatigueReserve(this.travailJ / 1000 / this.poidsKg, this.epuisements);
-      const cp = this.cp * f.cp * this.depart, plafond = this.w0 * f.w * this.depart;
+      // Les jours d'avant baissent la réserve, pas la puissance critique (22/12/2026 : 30/15 de Chloé,
+      // jauge à 0 dès la 5e répétition sur 8 alors qu'elle a tenu les 16 à 234 W, ressenti 7).
+      const cp = this.cp * f.cp, plafond = this.w0 * f.w * this.depart;
       this.wBal = p > cp
         ? Math.max(0, this.wBal - (p - cp) * dt)
         : Math.min(plafond, this.wBal + ((cp - p) * (plafond - this.wBal) / plafond) * f.recharge * dt);
@@ -344,13 +352,13 @@ export class Moteur {
         else this.bas = 0;
         if (this.soulagement && cad != null && cad >= seuil + 15) this.soulagement = false;
         if (this.soulagement) alerte = "Cadence trop basse : on relâche, relance les jambes";
-        consigne = this.soulagement ? { type: "pente", pct: 0 } : { type: "erg", w: this.powerMatch(cible) };
+        consigne = this.soulagement ? { type: "pente", pct: 0 } : { type: "erg", w: cible };
         // Anticipation : le home-trainer met 2 à 4 s à suivre une nouvelle
         // consigne ; on envoie celle de l'étape suivante 2 s avant le changement.
         const apres = this.etapes[this.i + 1];
         if (!this.soulagement && !et.lap && et.s - this.tEtape <= 2 && apres && apres.cible.type === "w") {
           const wSuivant = Math.round(wattsCibles(apres, 0, this.ftp) * this.ajust);
-          if (!(wSuivant > this.ftp * 1.5 && apres.s <= 30)) consigne = { type: "erg", w: this.powerMatch(wSuivant) };
+          if (!(wSuivant > this.ftp * 1.5 && apres.s <= 30)) consigne = { type: "erg", w: wSuivant };
         }
       } else if (sprint) {
         consigne = { type: "pente", pct: 4 };
@@ -388,8 +396,6 @@ export class Moteur {
       }
       this.dernierPoint = now;
       if (w != null && this.frais(this.ped.t, now) && this.frais(this.ht.t, now) && this.ht.w != null && this.ped.w != null) {
-        this.match.push({ ht: this.ht.w, ped: this.ped.w });
-        if (this.match.length > 30) this.match.shift();
       }
     }
 
@@ -402,7 +408,7 @@ export class Moteur {
       pause: this.pause, fini: this.fini, erg: this.erg, ajust: this.ajust, pente: this.pente,
       alerte, attendLap: !!(et?.lap && this.tEtape >= et.s),
       reserve: this.wBal != null && this.w0 ? Math.max(0, Math.min(1, this.wBal / this.w0)) : null,
-      w3s, cad4s,
+      w3s, wCapteur3s, cad4s,
       col: this.col ? { d: this.dCol, total: this.col.km * 1000, pente: penteA(this.col, this.dCol), alt: altitudeA(this.col, this.dCol), kmh: this.kmh, pignon: this.pignon + 1, pignons: PIGNONS.length, virtuels: this.virtuels } : null,
       // Des sommes tenues au fil de l'eau : rien n'est recalculé sur toute la séance à chaque image
       tour: this.sTour.moyennes(),
@@ -411,13 +417,6 @@ export class Moteur {
     };
   }
 
-  // Avec des pédales : le home-trainer est recalé sur elles (moyenne 30 s).
-  private powerMatch(w: number) {
-    if (this.match.length < 10) return w;
-    const h = this.match.reduce((a, x) => a + x.ht, 0), p = this.match.reduce((a, x) => a + x.ped, 0);
-    if (p < 50) return w;
-    return Math.round(w * Math.max(0.85, Math.min(1.15, h / p)));
-  }
 }
 
 class Somme {

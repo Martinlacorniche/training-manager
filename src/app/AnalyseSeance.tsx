@@ -194,6 +194,9 @@ function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
   if (m.part != null) return (
     <div className="flex h-7 items-center" aria-hidden><div className="h-2.5 w-full overflow-hidden rounded-full" style={{ background: `${couleur}2e` }}><div className="h-full rounded-full" style={{ width: `${Math.min(1, m.part) * 100}%`, background: couleur }} /></div></div>
   );
+  if (m.barres) { const max = Math.max(1, ...m.barres); return (
+    <div className="flex h-7 items-end gap-[2px]" aria-hidden>{m.barres.map((x, i) => <div key={i} className="flex-1 rounded-[2px]" style={{ height: `${Math.max(12, (x / max) * 100)}%`, background: couleur, opacity: 0.75 }} />)}</div>
+  ); }
   const c = miniCourbe(m.serie, 100, 28);
   return (
     <svg viewBox="0 0 100 28" preserveAspectRatio="none" className="block h-7 w-full" aria-hidden>
@@ -202,8 +205,8 @@ function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
   );
 }
 
-type Carre = { I: Icon; couleur: string; titre: string; valeur: string; mini: Mini };
-const Vignettes4 = ({ v }: { v: Carre[] }) => (
+export type Carre = { I: Icon; couleur: string; titre: string; valeur: string; mini: Mini };
+export const Vignettes4 = ({ v }: { v: Carre[] }) => (
   <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
     {v.map(({ I, couleur, titre, valeur, mini }) => (
       <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3 text-center" style={{ background: `${couleur}1a` }}>
@@ -409,7 +412,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   const zones = Array.isArray(sess.strava_time_in_zone) && (sess.strava_time_in_zone as number[]).some((z) => z > 0) ? (sess.strava_time_in_zone as number[]) : null;
   return (
     <div className="space-y-4">
-      {force ? (sess.rpe != null && <RessentiForce rpe={sess.rpe} coach={coach} />)
+      {force ? (sess.rpe != null && !sess.salle && <RessentiForce rpe={sess.rpe} coach={coach} />)
         : reading && <><EnTete r={reading} couleur={SPORT_COULEUR[sess.sport] ?? "#2563eb"} coach={coach} onPickType={coach ? undefined : onType} /><Vignettes4 v={quatre} /></>}
       {courbes.length > 0 && (
         <section className={`${CARTE} space-y-3 p-4`}>

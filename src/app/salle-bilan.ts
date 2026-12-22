@@ -191,3 +191,21 @@ export function bilanSalle(series: unknown, avant: SeanceAvant[], plan?: string 
 
   return { lignes: ordre, dose, but };
 }
+
+/** Ce que la page montre en haut (22/12/2026) : une phrase, et les chiffres des vignettes. */
+export function resumeSalle(b: Bilan, series: Serie[], salle: any): { titre: string; minutes: number | null; tonnage: number; souleve: string; charges: number[]; fcMoy: number | null; fc: number[] | null; hausses: number; compares: number } {
+  const n = b.lignes.filter((l) => l.series.length).length;
+  const titre = b.dose ? `${b.dose.faites} série${b.dose.faites > 1 ? "s" : ""} sur ${b.dose.prevues}${b.dose.faites >= b.dose.prevues ? ", tout est fait" : ""}`
+    : `${series.length} série${series.length > 1 ? "s" : ""}, ${n} machine${n > 1 ? "s" : ""}`;
+  const tonnage = Number.isFinite(salle?.tonnage) ? Number(salle.tonnage) : Math.round(series.reduce((a, s) => a + s.kg * s.reps, 0));
+  const vus = b.lignes.filter((l) => l.series.length && l.avant && l.kg > 0);
+  return {
+    titre, tonnage,
+    minutes: salle?.debut > 0 && salle?.fin > salle?.debut ? Math.round((salle.fin - salle.debut) / 60000) : null,
+    souleve: tonnage >= 1000 ? `${(Math.round(tonnage / 100) / 10).toString().replace(".", ",")} t` : `${Math.round(tonnage)} kg`,
+    charges: series.map((s) => s.kg * s.reps),
+    fcMoy: salle?.fcMoy > 0 ? Math.round(salle.fcMoy) : null,
+    fc: Array.isArray(salle?.fc) ? salle.fc.map((x: any) => Number(Array.isArray(x) ? x[1] : x?.bpm ?? x) || 0) : null,
+    hausses: vus.filter((l) => l.sens === "monte").length, compares: vus.length,
+  };
+}

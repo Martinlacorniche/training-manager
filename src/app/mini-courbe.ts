@@ -2,8 +2,8 @@
 // La petite courbe au bas des vignettes de l'analyse (22/12/2026) : juste la forme, sans axe.
 // Pur. Fichier partagé app ↔ site : Site-Coach/src/app/mini-courbe.ts en est la copie — garder les deux identiques.
 
-/** Ce que dessine une vignette : une part (durée faite / prévue), des crans sur 10 (ressenti) ou une courbe. */
-export type Mini = { part?: number; crans?: number; serie?: number[] | null };
+/** Ce que dessine une vignette : une part (durée faite / prévue), des crans sur 10 (ressenti), des barres (séries de muscu) ou une courbe. */
+export type Mini = { part?: number; crans?: number; barres?: number[]; serie?: number[] | null };
 
 /** Le trait et la surface dessous, dans un cadre large × haut ; null s'il n'y a rien à tracer. */
 export function miniCourbe(serie: number[] | null | undefined, large: number, haut: number, points = 36): { trait: string; surface: string } | null {

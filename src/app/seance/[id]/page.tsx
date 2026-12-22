@@ -87,7 +87,7 @@ function Seance() {
                   </section>
                 );
               })()}
-              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} plan={s.planned_inter} titre={s.title} />}
+              {s.salle && <BilanSalle salle={s.salle} coach={coachView} userId={s.user_id} date={s.date} plan={s.planned_inter} titre={s.title} rpe={s.rpe} />}
               {/* Renfo faite : les muscles travaillés, d'après les étapes de travail du chrono (09/12/2026).
                   Chrono enregistré dans l'app (14/12/2026) : les exercices vraiment faits, et le cœur de la ceinture. */}
               {s.sport === "Mobilité" && s.status === "valide" ? (

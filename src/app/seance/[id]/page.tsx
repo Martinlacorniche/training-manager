@@ -39,6 +39,8 @@ function Seance() {
   // Les courbes (Strava, montre ou home-trainer) : c'est elles qui disent si la sortie est là,
   // pas strava_activity_id (une sortie du home-trainer n'en a pas, 09/12/2026).
   const courbes = useCourbes(s?.id);
+  // Salle et chrono de l'app : leur bilan passe en premier.
+  const appSeule = s?.sport !== "Mobilité" && (!!s?.salle || !!s?.chrono?.etapes?.length);
   const faite = !!s && (s.status === "valide" || !!courbes || !!s.strava_activity_id);
   // t = null → on efface la correction et on repasse en déduction automatique (comme l'app).
   const choisirType = async (t: SessionType | null) => {
@@ -75,7 +77,7 @@ function Seance() {
             {/* Grand écran : l'analyse à gauche (8/12), ce qu'il en a dit et les consignes à droite (4/12). */}
             <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-start">
             <div className="xl:col-span-8 space-y-4 min-w-0">
-              {faite && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
+              {faite && !appSeule && <AnalyseHaut sess={s} s={courbes} coach={coachView} onType={choisirType} />}
               {/* Home-trainer contre capteur de puissance (17/12/2026), écrit par l'app à la fin de la sortie. */}
               {s.sport === "Vélo" && lireHtCapteur(s.ht_capteur) && (() => {
                 const c = lireHtCapteur(s.ht_capteur)!;
@@ -93,8 +95,9 @@ function Seance() {
               {s.sport === "Mobilité" && s.status === "valide" ? (
                 <CarteSouplesse userId={s.user_id} date={s.date} />
               ) : Array.isArray(s.chrono?.etapes) && s.chrono.etapes.length ? (
-                <BilanChrono chrono={s.chrono} sequence={s.timer_sequence} userId={s.user_id} coach={coachView} />
+                <BilanChrono chrono={s.chrono} sequence={s.timer_sequence} userId={s.user_id} rpe={s.rpe} />
               ) : s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
+              {faite && appSeule && <AnalyseHaut sess={s} s={courbes} coach={coachView} />}
               {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes || !!s.salle || !!s.chrono} />}
               <AnalyseCourbes sess={s} s={courbes} />
             </div>

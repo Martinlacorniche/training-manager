@@ -73,3 +73,41 @@ export function bilanChrono(sequence: unknown, etapes: unknown): BilanChrono {
   }
   return { lignes, tours: t, dose };
 }
+
+/** « 45 s », « 1'30 ». */
+export const tempsTenu = (s: number) => (s >= 60 ? `${Math.floor(s / 60)}'${s % 60 ? String(s % 60).padStart(2, "0") : ""}` : `${s} s`);
+
+/** Ce que la page montre en haut (22/12/2026) : une phrase, le temps tenu par exercice, les chiffres des vignettes. */
+export function resumeChrono(b: BilanChrono, chrono: any): { titre: string; minutes: number | null; effortS: number; tenus: number[]; fcMoy: number | null; fc: number[] | null } {
+  const etapes: any[] = Array.isArray(chrono?.etapes) ? chrono.etapes : [];
+  const tenus = etapes.map((e) => Math.max(0, Math.round((Number(e.fin) - Number(e.debut)) / 1000) || 0));
+  const s = (n: number) => (n > 1 ? "s" : "");
+  const complets = b.tours.filter((r) => r.length && r.every(Boolean)).length, tout = !!b.dose && b.dose.faites >= b.dose.prevues;
+  const titre = !b.dose ? `${etapes.length} exercice${s(etapes.length)}`
+    : b.tours.length > 1 && complets > 0 ? `${complets} tour${s(complets)} sur ${b.tours.length}${tout ? ", tout est fait" : ""}`
+    : `${b.dose.faites} exercice${s(b.dose.faites)} sur ${b.dose.prevues}${tout ? ", tout est fait" : ""}`;
+  return {
+    titre, tenus, effortS: tenus.reduce((a, x) => a + x, 0),
+    minutes: chrono?.debut > 0 && chrono?.fin > chrono?.debut ? Math.max(1, Math.round((chrono.fin - chrono.debut) / 60000)) : null,
+    fcMoy: chrono?.fcMoy > 0 ? Math.round(chrono.fcMoy) : null,
+    fc: Array.isArray(chrono?.fc) ? chrono.fc.map((x: any) => Number(x) || 0) : null,
+  };
+}
+
+/** Le temps tenu d'un exercice, celui du milieu quand il change d'un tour à l'autre. */
+export const tenuMilieu = (l: LigneChrono) => [...l.tenus].sort((a, b) => a - b)[Math.floor(l.tenus.length / 2)] ?? 0;
+
+/** Un exercice fait à gauche puis à droite = une seule case, « chaque côté ». */
+export function reunirCotes(lignes: LigneChrono[]): (LigneChrono & { cotes: boolean })[] {
+  const sans = (t: string) => t.replace(/\s*\b(GAUCHE|DROITE?)\b/i, "").replace(/\s+/g, " ").trim();
+  const out: (LigneChrono & { cotes: boolean })[] = [];
+  for (const l of lignes) {
+    const nom = sans(l.label), deja = out.find((x) => cle(x.label) === cle(nom) && x.label !== l.label);
+    const paire = lignes.some((x) => x !== l && cle(sans(x.label)) === cle(nom)) && cle(nom) !== cle(l.label);
+    if (paire && deja) {   // le côté le moins fait compte : un tour vaut quand les deux côtés y sont passés
+      deja.prevues = Math.max(deja.prevues, l.prevues); deja.faites = Math.min(deja.faites, l.faites);
+      if (l.tenus.length < deja.tenus.length) deja.tenus = l.tenus;
+    } else out.push({ ...l, label: paire ? nom : l.label, cotes: paire });
+  }
+  return out;
+}

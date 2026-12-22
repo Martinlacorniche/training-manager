@@ -68,8 +68,11 @@ const virgule = (x: number) => String(x).replace(".", ",");
 
 // vitesse m/s → allure s/km (lissage des arrêts, bornage) — comme l'app.
 function paceSeries(v: number[], per = 1000): number[] {
-  let last = per * 0.36;
-  return v.map((ms) => { if (ms >= 0.5) last = Math.min(per * 0.9, Math.max(per * 0.15, per / ms)); return last; });
+  // Un arrêt ou un feu rouge n'écrase plus la courbe : rien au-delà de 1,8 fois l'allure du milieu.
+  const roule = v.filter((x) => x >= 0.5).sort((a, b) => a - b), milieu = roule.length ? per / roule[roule.length >> 1] : per;
+  const plafond = Math.min(per === 100 ? 240 : per * 0.9, milieu * 1.8);
+  let last = Math.min(plafond, milieu);
+  return v.map((ms) => { if (ms >= 0.5) last = Math.min(plafond, Math.max(per * 0.15, per / ms)); return last; });
 }
 
 type Split = { label: string; pace: number; hr: number | null; dplus: number | null; partial?: boolean };
@@ -99,7 +102,7 @@ function computeSplits(d: number[] | null, t: number[] | null, hr: number[] | nu
   return rows;
 }
 
-// La phrase du haut — mêmes mots que l'app. Avec des blocs elle les compte.
+// La phrase du haut, mêmes mots que l'app. Avec des blocs elle les compte.
 function phraseAnalyse(r: Reading, coach: boolean): string {
   if (r.titre) return r.titre;
   if (r.conformity === "trop_dur") return `${r.typeLabel} : plus intense que prévu.`;
@@ -119,20 +122,6 @@ function Barre({ value, color }: { value: number; color: string }) {
   );
 }
 
-// Muscu, renfo, mobilité : seulement le ressenti (le cœur sous-estime l'effort en salle).
-function RessentiForce({ rpe, coach }: { rpe: number; coach: boolean }) {
-  return (
-    <section className={`${CARTE} p-4 space-y-2.5`}>
-      <div className="text-xs font-extrabold uppercase tracking-wider text-slate-500">{coach ? "Son ressenti" : "Ton ressenti"}</div>
-      <div className="flex items-center gap-3">
-        <span className="w-[72px] text-[13.5px] font-bold text-slate-800">Ressenti</span>
-        <Barre value={rpe} color="#f97316" />
-        <span className="w-8 text-right text-[15px] font-black text-slate-800">{rpe}</span>
-      </div>
-    </section>
-  );
-}
-
 const ETAT: Record<EtatBloc, { mot: string; couleur: string }> = {
   tenu: { mot: "", couleur: "#15803d" }, dessous: { mot: "en dessous", couleur: "#b45309" },
   dessus: { mot: "au-dessus", couleur: "#1d4ed8" }, pas_fait: { mot: "pas fait", couleur: "#64748b" },
@@ -140,7 +129,8 @@ const ETAT: Record<EtatBloc, { mot: string; couleur: string }> = {
 
 /** La réponse en grand, puis chaque bloc avec sa puissance (ou son allure) et son cœur. */
 function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string; coach: boolean; onPickType?: (t: SessionType | null) => void }) {
-  const [ouvert, setOuvert] = useState(r.type === "libre" && !!onPickType);
+  const [ouvert, setOuvert] = useState(false);
+  const libre = r.type === "libre";
   const b = r.blocs && r.blocs.blocs.length > 1 ? r.blocs : null;
   const n = b?.blocs.length ?? 0;
   return (
@@ -161,17 +151,17 @@ function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string
           })}
         </div>
       )}
-      <div className="flex items-center gap-3">
+      {(r.prevu || !libre || onPickType) && <div className="flex items-center gap-3">
         <span className="flex-1 text-[13.5px] font-semibold text-slate-600">{r.prevu ?? ""}</span>
-        <button type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert} className="flex items-center gap-1 rounded-full bg-white/70 px-3 py-1.5 text-[13px] font-extrabold text-slate-700 hover:bg-white">
-          {r.typeLabel} {ouvert ? <CaretUp size={13} weight="bold" /> : <CaretDown size={13} weight="bold" />}
-        </button>
-      </div>
+        {(!libre || onPickType) && <button type="button" onClick={() => setOuvert((o) => !o)} aria-expanded={ouvert} className="flex items-center gap-1 rounded-full bg-white/70 px-3 py-1.5 text-[13px] font-extrabold text-slate-700 hover:bg-white">
+          {libre ? "C'était quoi ?" : r.typeLabel} {ouvert ? <CaretUp size={13} weight="bold" /> : <CaretDown size={13} weight="bold" />}
+        </button>}
+      </div>}
       {ouvert && (
         <div className="space-y-2">
-          {r.conformityWhy && <p className="text-[13.5px] font-semibold text-slate-600">{r.conformityWhy}</p>}
+          {r.conformityWhy && r.conformity !== "constat" && <p className="text-[13.5px] font-semibold text-slate-600">{r.conformityWhy}</p>}
           {onPickType && <>
-            <div className="text-[13px] font-extrabold text-slate-700">{r.type === "libre" ? "C'était quoi ?" : r.typeSource === "athlete" ? "Corrigé par toi. Reclique dessus pour revenir au choix de l'app." : "Pas le bon type ? Corrige-le."}</div>
+            <div className="text-[13px] font-extrabold text-slate-700">{libre ? "Choisis, l'analyse s'adapte." : r.typeSource === "athlete" ? "Corrigé par toi. Reclique dessus pour revenir au choix de l'app." : "Pas le bon type ? Corrige-le."}</div>
             <div className="flex flex-wrap gap-1.5">
               {SELECTABLE_TYPES.map((t) => {
                 const on = t.type === r.type;
@@ -207,9 +197,9 @@ function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
 
 export type Carre = { I: Icon; couleur: string; titre: string; valeur: string; mini: Mini };
 export const Vignettes4 = ({ v }: { v: Carre[] }) => (
-  <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-    {v.map(({ I, couleur, titre, valeur, mini }) => (
-      <div key={titre} className="min-w-0 rounded-[18px] px-3.5 py-3 text-center" style={{ background: `${couleur}1a` }}>
+  <div className={`grid grid-cols-2 gap-2 ${v.length === 3 ? "lg:grid-cols-3" : v.length === 2 ? "" : "lg:grid-cols-4"}`}>
+    {v.map(({ I, couleur, titre, valeur, mini }, i) => (
+      <div key={titre} className={`${i === v.length - 1 && i % 2 === 0 ? "max-lg:col-span-2" : ""} min-w-0 rounded-[18px] px-3.5 py-3 text-center`} style={{ background: `${couleur}1a` }}>
         <div className="flex items-center gap-2">
           <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg" style={{ background: couleur }}><I size={16} weight="bold" color="#fff" /></span>
           <span className="truncate text-[13px] font-bold text-slate-600">{titre}</span>
@@ -369,8 +359,13 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   const maxAlt = s?.alt?.length ? Math.round(Math.max(...s.alt)) : null;
   const gapMoy = s?.gap ? (() => { const p = s.gap.filter((x) => x > 0.5); return p.length ? Math.round(1000 / (p.reduce((a, b) => a + b, 0) / p.length)) : null; })() : null;
   const aW = !!s?.watts?.some((w) => w > 0), aV = !!s?.v?.some((x) => x > 0), aCad = !!s?.cad?.some((x) => x > 0), aFc = !!s?.hr?.some((x) => x > 0);
+  // Enregistrée par l'app (salle, chrono) : sa propre page porte déjà ces vignettes.
+  const autre = sess.sport === "Autre";   // ski, marche, yoga : les types de course n'ont pas de sens
+  const appSeule = sess.sport !== "Mobilité" && (!!sess.salle || !!sess.chrono?.etapes?.length);
+  const coeurApp = Array.isArray((sess.salle ?? sess.chrono)?.fc);   // sa page a déjà la courbe du cœur
   const dessin = !force && lireDessin(sess.workout_text, ftp).length >= 2;
   // Le temps de lire la FTP et les courbes : rien, plutôt qu'un verdict qui change sous les yeux.
+  if (appSeule && coeurApp) return null;
   if (!pret || s === undefined) return <div className={`${CARTE} h-40 animate-pulse`} />;
   const min = (sec: number) => dureeMots(Math.round(sec / 60) * 60);
   const prevuS = (Number(sess.prescribed_hour) || 0) * 3600;
@@ -384,7 +379,6 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
       : Number(sess.strava_distance) > 0 ? { I: Path, couleur: "#16a34a", titre: "Distance", valeur: `${virgule(sess.strava_distance)} km`, mini: { serie: s?.v } } : null,
   ].filter((x): x is NonNullable<typeof x> => !!x);
   const chiffres = [
-    force && sess.strava_avg_hr != null ? [`${Math.round(sess.strava_avg_hr)}`, "cœur moyen"] : null,
     hrMax != null ? [`${hrMax}`, "cœur max"] : null,
     Number(sess.strava_distance) > 0 ? [`${virgule(sess.strava_distance)} km`, "distance"] : null,
     velo && avgSpeedKmh ? [`${virgule(avgSpeedKmh)} km/h`, "vitesse"] : null,
@@ -400,7 +394,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   ].filter(Boolean) as [string, string][];
   const t = s?.t ?? [];
   const courbes = !s ? [] : ([
-    !force && (aW || dessin) ? { nom: velo ? "Puissance" : "Le plan", vue: <><Superposition workoutText={sess.workout_text} ftp={velo ? ftp : null} t={s.t} watts={s.watts} hr={s.hr} soi={!coach} />{run && !reading?.blocs ? <AlluresTenues workoutText={sess.workout_text} tours={s.laps} t={s.t} v={s.v} /> : null}</> } : null,
+    !force && (dessin || (velo && aW)) ? { nom: dessin && !velo ? "Le plan" : "Puissance", vue: <><Superposition workoutText={sess.workout_text} ftp={velo ? ftp : null} t={s.t} watts={s.watts} hr={s.hr} soi={!coach} />{run && !reading?.blocs ? <AlluresTenues workoutText={sess.workout_text} tours={s.laps} t={s.t} v={s.v} /> : null}</> } : null,
     run && aV ? { nom: "Allure", vue: <Graphe titre="Allure" unite="min/km" note={s.avg_pace != null ? `Moy ${mmss(s.avg_pace)}` : undefined} t={t} valeurs={paceSeries(s.v!)} couleur={C.pace} format={mmss} moyenne={s.avg_pace} /> } : null,
     trail && s.gap ? { nom: "Allure à plat", vue: <Graphe titre="Montées et descentes retirées" unite="min/km" note={gapMoy != null ? `Moy ${mmss(gapMoy)}` : undefined} t={t} valeurs={paceSeries(s.gap)} couleur={C.gap} format={mmss} moyenne={gapMoy} /> } : null,
     swim && aV ? { nom: "Allure", vue: <Graphe titre="Allure" unite="/100m" note={sess.strava_pace_100 != null ? `Moy ${mmss(sess.strava_pace_100)}` : undefined} t={t} valeurs={paceSeries(s.v!, 100)} couleur={C.pace} format={mmss} moyenne={sess.strava_pace_100} /> } : null,
@@ -408,20 +402,21 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
     aCad ? { nom: "Cadence", vue: <Graphe titre="Cadence" unite={swim ? "coups/min" : run ? "pas/min" : "tours/min"} note={cadence != null ? `Moy ${cadence}` : undefined} t={t} valeurs={s.cad!.map((c) => c * cadMult)} couleur={C.cad} moyenne={cadence} /> } : null,
     velo && aV ? { nom: "Vitesse", vue: <Graphe titre="Vitesse" unite="km/h" note={`Moy ${avgSpeedKmh != null ? virgule(avgSpeedKmh) : "–"} · Max ${maxKmh != null ? virgule(maxKmh) : "–"}`} t={t} valeurs={s.v!.map((ms) => Math.round(ms * 36) / 10)} couleur={C.pace} moyenne={avgSpeedKmh} /> } : null,
     !swim && altUtile ? { nom: "Altitude", vue: <Graphe titre="Altitude" unite="m" note={`${sess.strava_elevation != null ? `D+ ${Math.round(sess.strava_elevation)} · ` : ""}Max ${maxAlt ?? "–"}`} t={t} valeurs={s.alt!} couleur={C.alt} sansMoyenne /> } : null,
+    !force && !dessin && !velo && aW ? { nom: dessin && !velo ? "Le plan" : "Puissance", vue: <><Superposition workoutText={sess.workout_text} ftp={velo ? ftp : null} t={s.t} watts={s.watts} hr={s.hr} soi={!coach} />{run && !reading?.blocs ? <AlluresTenues workoutText={sess.workout_text} tours={s.laps} t={s.t} v={s.v} /> : null}</> } : null,
   ].filter(Boolean) as { nom: string; vue: React.ReactNode }[]);
   const zones = Array.isArray(sess.strava_time_in_zone) && (sess.strava_time_in_zone as number[]).some((z) => z > 0) ? (sess.strava_time_in_zone as number[]) : null;
   return (
     <div className="space-y-4">
-      {force ? (sess.rpe != null && !sess.salle && <RessentiForce rpe={sess.rpe} coach={coach} />)
-        : reading && <><EnTete r={reading} couleur={SPORT_COULEUR[sess.sport] ?? "#2563eb"} coach={coach} onPickType={coach ? undefined : onType} /><Vignettes4 v={quatre} /></>}
+      {force ? (!appSeule && quatre.length > 0 && <Vignettes4 v={quatre} />)
+        : reading && <><EnTete r={autre ? { ...reading, type: "libre", titre: "Séance faite" } : reading} couleur={SPORT_COULEUR[sess.sport] ?? "#2563eb"} coach={coach} onPickType={coach || autre ? undefined : onType} /><Vignettes4 v={quatre} /></>}
       {courbes.length > 0 && (
         <section className={`${CARTE} space-y-3 p-4`}>
-          <h3 className="text-base font-extrabold text-slate-800">{dessin ? "Prévu et fait" : coach ? "Sa sortie" : "Ta sortie"}</h3>
+          <h3 className="text-base font-extrabold text-slate-800">{dessin ? "Prévu et fait" : force ? "Le cœur" : coach ? "Sa sortie" : "Ta sortie"}</h3>
           <ChoixCourbe courbes={courbes} />
         </section>
       )}
       {zones && <ZonesCoeur zones={zones} coach={coach} />}
-      {chiffres.length > 0 && <Chiffres liste={chiffres} titre={force ? "Les chiffres" : "Tous les chiffres"} />}
+      {!force && chiffres.length > 0 && <Chiffres liste={chiffres} titre="Tous les chiffres" />}
     </div>
   );
 }

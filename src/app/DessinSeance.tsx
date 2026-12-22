@@ -36,7 +36,7 @@ function Mini({ niveau, petit }: { niveau: Niveau; petit: boolean }) {
   );
 }
 
-function Frise({ parties }: { parties: PartieDessin[] }) {
+export function Frise({ parties, haut = HAUT }: { parties: PartieDessin[]; haut?: number }) {
   const total = (p: PartieDessin) => p.etapes.reduce((a, e) => a + e.secondes, 0) * p.repetitions;
   return (
     <div>
@@ -46,7 +46,7 @@ function Frise({ parties }: { parties: PartieDessin[] }) {
           const e0 = p.etapes[0];
           const mot = p.palier ? (p.suite ? "…" : "") : large ? dureeMots(e0.secondes) : p.etapes.length > 1 ? `${p.repetitions} fois` : `${p.repetitions} fois ${effortMots(e0)}`;
           const eMot = p.etapes.reduce((m, e) => (e.degre > m.degre ? e : m), e0);
-          const h = Math.round(HAUT * Math.max(...p.etapes.map((e) => e.hauteur ?? HAUTEUR[e.niveau])));
+          const h = Math.round(haut * Math.max(...p.etapes.map((e) => e.hauteur ?? HAUTEUR[e.niveau])));
           return (
             <div key={i} className="flex min-w-0 flex-col justify-end" style={{ flexGrow: Math.max(total(p), 1), flexBasis: large ? 0 : 33 }}>
               {(p.palier ? !!p.suite : large ? total(p) >= 420 || e0.niveau !== "tranquille" : true) && (
@@ -56,7 +56,7 @@ function Frise({ parties }: { parties: PartieDessin[] }) {
                 {Array.from({ length: p.repetitions }).flatMap((_, r) =>
                   p.etapes.map((e, k) => (
                     <div key={`${r}-${k}`} style={{ flexGrow: e.secondes, flexBasis: 0, minWidth: 0, borderRadius: ARRONDI, background: FOND[e.niveau],
-                      height: Math.round(HAUT * (e.hauteur ?? HAUTEUR[e.niveau])) }} />
+                      height: Math.round(haut * (e.hauteur ?? HAUTEUR[e.niveau])) }} />
                   )))}
               </div>
             </div>

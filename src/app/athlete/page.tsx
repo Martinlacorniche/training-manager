@@ -20,7 +20,7 @@ dayjs.extend(isBetween); // Correction: Extension du plugin isBetween
 import {
   PencilSimple, Trash, Plus, ChatCircleDots,
   CaretLeft, CaretRight,
-  ChartLineUp as LoadIcon, Clock, ChartLineUp,
+  ChartLineUp,
   Smiley, SmileySad, SmileyMeh, Notebook, WarningCircle, Question, X,
   ArrowsClockwise, LinkSimple, BabyCarriage, MagicWand
 } from "@phosphor-icons/react";
@@ -37,6 +37,7 @@ import { rdvDuPlanning, maGrossesse, superposerAdaptees, adapter, ROSE, ROSE_FON
 import AdapterSeance from "../AdapterSeance";
 import DessinSeance, { useFtp } from "../DessinSeance";
 import Vignettes from "../Vignettes";
+import { CarteDuJour, TuilesSemaine } from "../AccueilJour";
 import { lireDessin } from "../dessin-seance";
 import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, duree, etatSeance } from "../commun";
 
@@ -909,6 +910,9 @@ function AthletePage() {
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => weekStart.add(i, "day")), [weekStart]);
 
   const [sessions, setSessions] = useState<SessionType[]>([]);
+  // La semaine d'aujourd'hui, pour la carte du jour : elle reste quand on regarde une autre semaine.
+  const [semaineDuJour, setSemaineDuJour] = useState<SessionType[]>([]);
+  const majSeances = useCallback((f: (l: SessionType[]) => SessionType[]) => { setSessions(f); setSemaineDuJour(f); }, []);
   const [absences, setAbsences] = useState<AbsenceType[]>([]);
   const [weeklyReview, setWeeklyReview] = useState<WeeklyReviewType | null>(null);
   // La semaine du binôme (comme dans l'app) : ses séances, à copier dans son plan.
@@ -986,7 +990,9 @@ function AthletePage() {
       const vuIds = new Set((vus || []).map((v: any) => v.objet_id));
       // Grossesse (15/10/2026) : SA version des séances, superposée (et celle du duo s'il voit).
       const miennes = await superposerAdaptees((sess || []) as SessionType[]).catch(() => (sess || []) as SessionType[]);
-      setSessions(miennes.map((x) => ({ ...x, vu_coach: vuIds.has(x.id) })));
+      const chargees = miennes.map((x) => ({ ...x, vu_coach: vuIds.has(x.id) }));
+      setSessions(chargees);
+      if (start === dayjs().startOf("week").format("YYYY-MM-DD")) setSemaineDuJour(chargees);
 
       const { data: abs } = await supabase.from("absences_competitions").select("*").eq("user_id", athlete.id_auth).gte("date", start).lte("date", end);
       setAbsences((abs || []) as AbsenceType[]);
@@ -1116,23 +1122,27 @@ function AthletePage() {
     if (!destination) return;
     const destDate = destination.droppableId;
     if ((absencesByDay[destDate] || []).length > 0) return;
-    setSessions(prev => prev.map(s => s.id === draggableId ? { ...s, date: destDate } : s));
+    majSeances(prev => prev.map(s => s.id === draggableId ? { ...s, date: destDate } : s));
     await supabase.from("sessions").update({ date: destDate }).eq("id", draggableId);
-  }, [absencesByDay]);
+  }, [absencesByDay, majSeances]);
 
  const stats = useMemo(() => {
     const total = sessions.length;
     const validated = sessions.filter(s => s.status === "valide").length;
 
-    const timeSessions = sessions.reduce((acc, s) => acc + (Number(s.planned_hour) || 0), 0);
+    // Comme l'app : séances et courses ; le fait, c'est ce qui est validé.
+    const heuresDe = (l: { planned_hour?: number | null; duration_hour?: number | null }[]) => l.reduce((acc, x) => acc + (Number(x.planned_hour) || Number(x.duration_hour) || 0), 0);
+    const time = heuresDe([...sessions, ...absences]);
+    const timeDone = heuresDe([...sessions, ...absences].filter((x) => x.status === "valide"));
+    // Les km ne s'additionnent pas entre sports : ceux à pied, sinon ceux à vélo.
+    const kmDe = (sports: string[]) => sessions.reduce((acc, s) => acc + (s.status === "valide" && sports.includes(s.sport ?? "") ? Number(s.strava_distance) || 0 : 0), 0);
+    const kmPied = kmDe(["Run", "Trail"]), km = kmPied || kmDe(["Vélo"]);
 
     // Une seule charge partout (charge.ts) : ressenti × heures, fait seulement.
     const loadSessions = sessions.reduce((acc, s) => acc + chargeSeance(s), 0);
     const loadCompetitions = absences.filter(a => a.type === "competition").reduce((acc, a) => acc + chargeCourse(a), 0);
 
-    const progress = total > 0 ? Math.round((validated / total) * 100) : 0;
-
-    return { total, validated, time: timeSessions, load: loadSessions + loadCompetitions, progress };
+    return { total, validated, time, timeDone, km, kmLibelle: kmPied ? "km à pied" : "km vélo", load: loadSessions + loadCompetitions };
   }, [sessions, absences]);
 
   return (
@@ -1212,6 +1222,20 @@ function AthletePage() {
           {/* Rien tant qu'il n'y a ni grossesse visible ni surprise déclenchée */}
           <CarteBebe userId={athlete?.id_auth} partnerId={(athlete as UserType & { partner_id?: string | null } | null)?.partner_id} />
 
+          {/* Le haut de l'accueil, comme l'app (22/12/2026) : la séance du jour, puis les chiffres de la semaine affichée. */}
+          {athlete && (
+            <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-stretch">
+              {semaineDuJour.some((x) => x.date === dayjs().format("YYYY-MM-DD") || (x.date > dayjs().format("YYYY-MM-DD") && x.status !== "valide")) && (
+                <div className="w-full lg:w-[460px] lg:shrink-0"><CarteDuJour seances={semaineDuJour} onOuvrir={(x) => { setCurrentSession(x); setValidateOpen(true); }} /></div>
+              )}
+              {stats.total > 0 && (
+                <div className="min-w-0 flex-1 lg:max-w-[460px]">
+                  <TuilesSemaine faites={stats.validated} total={stats.total} heures={stats.time} heuresFaites={stats.timeDone} charge={stats.load}
+                    km={!(athlete as UserType & { mode_discret?: boolean | null }).mode_discret && stats.km > 0 ? stats.km : null} kmLibelle={stats.kmLibelle} />
+                </div>
+              )}
+            </div>
+          )}
 
           <DragDropContext onDragEnd={onDragEnd}>
             <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
@@ -1274,7 +1298,7 @@ function AthletePage() {
                                     onDelete={async ()=>{
                                       if (await demander("Supprimer cette séance ?")) {
                                         await supabase.from("sessions").delete().eq("id", s.id);
-                                        setSessions(prev => prev.filter(x => x.id !== s.id));
+                                        majSeances(prev => prev.filter(x => x.id !== s.id));
                                       }
                                     }}
                                   />
@@ -1347,7 +1371,7 @@ function AthletePage() {
         </section>
 
         {/* La semaine d'abord (05/11) ; ces cartes en dessous, à gauche sur très grand écran. */}
-        <aside className="col-span-12 2xl:col-span-2 2xl:order-first grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 2xl:grid-cols-1 gap-4 items-start">
+        <aside className="col-span-12 2xl:col-span-2 2xl:order-first grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-1 gap-4 items-start">
           {/* Bilan Hebdo (Nouveau) */}
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
               <div className="flex justify-between items-center mb-3">
@@ -1356,11 +1380,6 @@ function AthletePage() {
               </div>
               
               <div className="flex flex-col gap-2">
-                  {/* Charge Sport */}
-                  <div className="flex items-center justify-between p-2 bg-slate-50 rounded-lg">
-                      <div className="flex items-center gap-2 text-slate-600"><LoadIcon size={16} weight="duotone"/> <span className="text-xs font-bold">Effort de la semaine</span></div>
-                      <div className="text-sm font-bold text-slate-800">{stats.load.toFixed(0)}</div>
-                  </div>
                   {/* Charge Vie */}
                   <button onClick={()=>setReviewOpen(true)} className={`flex items-center justify-between p-2 rounded-lg border transition hover:shadow-md ${weeklyReview ? "bg-white border-emerald-200" : "bg-white border-dashed border-slate-300"}`}>
                       <div className="flex items-center gap-2 text-slate-600"><Smiley size={16} weight="duotone"/> <span className="text-xs font-bold">Ma semaine hors sport</span></div>
@@ -1373,17 +1392,6 @@ function AthletePage() {
                       )}
                   </button>
               </div>
-          </div>
-
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-            <div className="text-xs font-bold uppercase text-slate-400 tracking-wider mb-3">Progression</div>
-            <div className="flex items-center gap-4 text-sm text-slate-700 mb-2">
-              <div className="flex items-center gap-2"><Clock size={16} className="text-slate-400"/><span>{fmtTime(stats.time)}</span></div>
-              <div className="flex items-center gap-2"><span className={`inline-block w-2 h-2 rounded-full ${stats.validated === stats.total ? "bg-emerald-500" : "bg-slate-300"}`} /> <span>{stats.validated}/{stats.total} séances</span></div>
-            </div>
-            <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-                <div className="h-full bg-blue-500 rounded-full transition-all duration-500" style={{width: `${stats.progress}%`}} />
-            </div>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 text-sm text-slate-700 shadow-sm">
@@ -1410,7 +1418,7 @@ function AthletePage() {
           setValidateOpen(false);
           // La ligne relue en base est celle du coach : on y remet SA version (grossesse, 15/10/2026).
           const [o] = await superposerAdaptees([ss]).catch(() => [ss]);
-          setSessions(prev => prev.map(x => x.id === ss.id ? { ...o, vu_coach: x.vu_coach } : x));
+          majSeances(prev => prev.map(x => x.id === ss.id ? { ...o, vu_coach: x.vu_coach } : x));
         }}
       />
       {athlete && (

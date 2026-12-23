@@ -179,7 +179,12 @@ function EnTete({ r, couleur, coach, onPickType }: { r: Reading; couleur: string
 /** Le petit dessin au bas d'une vignette : ce qu'elle dit, sans un mot de plus. */
 function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
   if (m.crans != null) return (
-    <div className="flex h-7 items-end gap-[3px]" aria-hidden>{Array.from({ length: 10 }, (_, i) => <div key={i} className="flex-1 rounded-[3px]" style={{ height: `${35 + i * 7}%`, background: couleur, opacity: i < Math.round(m.crans!) ? 0.9 : 0.18 }} />)}</div>
+    <div className="flex h-7 items-end gap-[3px]" aria-hidden>{Array.from({ length: 10 }, (_, i) => (() => {
+      const plein = i < Math.round(m.crans!), mesure = m.mesure != null && i === Math.round(m.mesure) - 1;
+      // Le cran du coût réel en violet ; à égalité avec le ressenti, moitié violet moitié orange.
+      const fond = mesure && plein && i === Math.round(m.crans!) - 1 ? `linear-gradient(${MESURE} 50%, ${couleur} 50%)` : mesure ? MESURE : couleur;
+      return <div key={i} className="flex-1 rounded-[3px]" style={{ height: `${35 + i * 7}%`, background: fond, opacity: mesure || plein ? 0.9 : 0.18 }} />;
+    })())}</div>
   );
   if (m.part != null) return (
     <div className="flex h-7 items-center" aria-hidden><div className="h-2.5 w-full overflow-hidden rounded-full" style={{ background: `${couleur}2e` }}><div className="h-full rounded-full" style={{ width: `${Math.min(1, m.part) * 100}%`, background: couleur }} /></div></div>
@@ -195,6 +200,7 @@ function MiniDessin({ m, couleur }: { m: Mini; couleur: string }) {
   );
 }
 
+const MESURE = "#6366f1";
 export type Carre = { I: Icon; couleur: string; titre: string; valeur: string; mini: Mini };
 export const Vignettes4 = ({ v }: { v: Carre[] }) => (
   <div className={`grid grid-cols-2 gap-2 ${v.length === 3 ? "lg:grid-cols-3" : v.length === 2 ? "" : "lg:grid-cols-4"}`}>
@@ -206,6 +212,7 @@ export const Vignettes4 = ({ v }: { v: Carre[] }) => (
         </div>
         <div className="mb-1.5 mt-1 truncate text-[24px] font-extrabold text-slate-900">{valeur}</div>
         <MiniDessin m={mini} couleur={couleur} />
+        {mini.mesure != null && <div className="mt-1.5 text-[12.5px] font-extrabold" style={{ color: MESURE }}>coût réel {mini.mesure}</div>}
       </div>
     ))}
   </div>
@@ -371,7 +378,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
   const prevuS = (Number(sess.prescribed_hour) || 0) * 3600;
   const quatre = [
     durSec != null ? { I: Clock, couleur: "#2563eb", titre: "Durée", valeur: min(durSec), mini: { part: prevuS > 0 ? durSec / prevuS : 1 } } : null,
-    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10`, mini: { crans: Number(sess.rpe) } } : null,
+    sess.rpe != null ? { I: Smiley, couleur: "#f59e0b", titre: "Ressenti", valeur: `${sess.rpe}/10`, mini: { crans: Number(sess.rpe), mesure: force ? null : reading?.cost } } : null,
     sess.strava_avg_hr != null ? { I: Heartbeat, couleur: "#ef4444", titre: "Cœur", valeur: `${Math.round(sess.strava_avg_hr)}`, mini: { serie: s?.hr } } : null,
     velo && sess.strava_avg_watts != null ? { I: Lightning, couleur: "#7c3aed", titre: "Puissance", valeur: `${Math.round(sess.strava_avg_watts)} W`, mini: { serie: s?.watts } }
       : run && s?.avg_pace != null ? { I: Gauge, couleur: SPORT_COULEUR[sess.sport] ?? C.blue, titre: "Allure", valeur: `${mmss(s.avg_pace)}/km`, mini: { serie: s?.v } }

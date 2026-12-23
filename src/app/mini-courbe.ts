@@ -3,7 +3,7 @@
 // Pur. Fichier partagé app ↔ site : Site-Coach/src/app/mini-courbe.ts en est la copie — garder les deux identiques.
 
 /** Ce que dessine une vignette : une part (durée faite / prévue), des crans sur 10 (ressenti), des barres (séries de muscu) ou une courbe. */
-export type Mini = { part?: number; crans?: number; barres?: number[]; serie?: number[] | null };
+export type Mini = { part?: number; crans?: number; mesure?: number | null; barres?: number[]; serie?: number[] | null };   // mesure : le coût réel, un cran violet parmi ceux du ressenti
 
 /** Le trait et la surface dessous, dans un cadre large × haut ; null s'il n'y a rien à tracer. */
 export function miniCourbe(serie: number[] | null | undefined, large: number, haut: number, points = 36): { trait: string; surface: string } | null {

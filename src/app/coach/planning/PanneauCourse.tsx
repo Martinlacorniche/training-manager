@@ -9,6 +9,7 @@
 // vaut que pour les séances), d'où pas de « Voir en grand ».
 // ─────────────────────────────────────────────────────────────────────────
 import React, { useEffect, useState } from "react";
+import Link from "next/link";
 import dayjs from "dayjs";
 import { X, MapPin, Clock, Warning } from "@phosphor-icons/react";
 import { supabase } from "@/lib/supabaseClient";
@@ -118,6 +119,8 @@ export default function PanneauCourse({ id, courses, onFermer }: { id: string; c
         </div>
         {statut && <span className="mt-2 inline-block rounded-full px-2.5 py-1 text-xs font-extrabold" style={{ background: statut.fond, color: statut.couleur }}>{statut.nom}</span>}
       </div>
+
+      {!passee && a.type !== "off" && <Link href={`/course?id=${id}`} className="block rounded-2xl bg-slate-900 py-3 text-center text-[15px] font-bold text-white hover:bg-slate-800">Son plan de course</Link>}
 
       {a.comment && (
         <section className={`rounded-2xl p-4 space-y-1 ${douleur ? "bg-red-50 border border-red-200" : "bg-blue-50"}`}>

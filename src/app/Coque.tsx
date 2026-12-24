@@ -134,12 +134,12 @@ function Menu({ moi, athletes, etats, chemin, athleteActif, onDeconnexion, onSoi
 // Posée une seule fois, dans le layout racine (05/11/2026) : le menu reste en
 // place d'une page à l'autre, rien ne se recharge. Hors de l'espace connecté
 // (accueil public, connexion…), elle laisse passer la page telle quelle.
-const ESPACE = ["/coach", "/athlete", "/progres", "/seance", "/home-trainer"];
+const ESPACE = ["/coach", "/athlete", "/progres", "/seance", "/course", "/home-trainer"];
 // Ces pages gèrent leurs marges (panneau latéral, semaine pleine largeur).
 const PLEIN = ["/coach/planning", "/athlete"];
 const TITRES: [string, string][] = [
   ["/coach/planning", "Planning"], ["/coach/stats", "Équipe"], ["/coach", "Accueil"], ["/athlete/reglages", "Réglages"],
-  ["/athlete/stats", "Mes chiffres"], ["/athlete", "Mon planning"], ["/progres", "Progrès"], ["/seance", "Séance"], ["/home-trainer", "Home-trainer"],
+  ["/athlete/stats", "Mes chiffres"], ["/athlete", "Mon planning"], ["/progres", "Progrès"], ["/seance", "Séance"], ["/course", "Ma course"], ["/home-trainer", "Home-trainer"],
 ];
 
 export default function Coque({ children }: { children: React.ReactNode }) {

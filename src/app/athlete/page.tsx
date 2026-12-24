@@ -594,6 +594,7 @@ function AbsenceModal({ open, onClose, onSaved, onDeleted, initial, athleteId, d
         </div>
         {type === "competition" ? (
           <>
+            {isEdit && !passee && <a href={`/course?id=${initial!.id}`} className="block rounded-xl bg-orange-700/10 py-3 text-center font-extrabold text-orange-700 hover:bg-orange-700/15">Mon plan de course</a>}
             <label className="block text-sm font-bold text-slate-700">Nom de la course <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Ex : 10 km de la Marine" className="mt-1 w-full rounded-lg border border-slate-200 p-2 bg-slate-50" /></label>
             <div className="grid grid-cols-2 gap-3">
               <label className="text-sm text-slate-600">Distance (km) <input value={distance} onChange={(e) => setDistance(e.target.value.replace(",", "."))} inputMode="decimal" className="mt-1 w-full rounded-lg border border-slate-200 p-2 bg-slate-50" /></label>

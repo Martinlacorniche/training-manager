@@ -20,6 +20,7 @@ export function useSalon(sb: SupabaseClient, moi: { id: string; prenom: string }
   const [occupe, setOccupe] = useState(false);
   const [, setTic] = useState(0);
   const salle = useRef<Salle | null>(null);
+  const numero = useRef(`${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`);
   const decalage = useRef(0);
   const parti = useRef(false);
   const tFin = useRef<number | null>(null);
@@ -38,7 +39,8 @@ export function useSalon(sb: SupabaseClient, moi: { id: string; prenom: string }
 
   const ouvrir = useCallback(async (c: string, estHote: boolean): Promise<boolean> => {
     if (!moi) { setErreur("Connecte-toi pour jouer à plusieurs."); return false; }
-    const s = new Salle(sb, c, moi, reveiller);
+    // Dans le direct, un numéro au hasard : jamais l'identifiant du compte (24/12/2026).
+    const s = new Salle(sb, c, { id: numero.current, prenom: moi.prenom }, reveiller);
     s.surDepart = programmer;
     const r = await s.connecter();
     if (r === "plein") { s.fermer(); setErreur(`Ce salon est complet (${MAX_SALON} coureurs).`); return false; }

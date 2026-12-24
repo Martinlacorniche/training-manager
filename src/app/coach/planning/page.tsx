@@ -20,7 +20,8 @@ import { useCoque, NIVEAU } from "../../Coque";
 import { Avatar, Bandeau, alerteSeance, duree, type Message } from "../../commun";
 import CarteCourse from "../../CarteCourse";
 import { creneauxCoach, heureCourte, ROSE } from "../../grossesse";
-import Panneau, { type Seance, type Vue } from "./Panneau";
+import type { Seance, Vue } from "./Panneau";
+import dynamic from "next/dynamic";
 import { AjoutRapide, Bascule, CarteSeance, lireSaisie } from "./Cartes";
 import Equipe from "./Equipe";
 import { chargeCourse, chargeSeance } from "../../charge";
@@ -29,6 +30,8 @@ import SouplesseTests from "../../SouplesseTests";
 import { annulerCopie, copierSemaine, type Copie } from "../copie";
 dayjs.locale("fr");
 dayjs.extend(isoWeek);
+// Le panneau d'une séance, lourd (courbes) : chargé quand on en ouvre une (24/12/2026).
+const Panneau = dynamic(() => import("./Panneau"), { ssr: false, loading: () => <div className="p-5 font-semibold text-slate-400">Chargement…</div> });
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Absence = Record<string, any> & { id: string; date: string; type: string };

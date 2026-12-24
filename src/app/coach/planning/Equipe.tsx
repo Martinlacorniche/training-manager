@@ -14,9 +14,12 @@ import { CaretLeft, CaretRight, Copy, Flag } from "@phosphor-icons/react";
 import { supabase } from "@/lib/supabaseClient";
 import { useCoque, NIVEAU } from "../../Coque";
 import { Avatar, Bandeau, duree, type Message } from "../../commun";
-import Panneau, { type Seance, type Vue } from "./Panneau";
+import type { Seance, Vue } from "./Panneau";
+import dynamic from "next/dynamic";
 import { AjoutRapide, Bascule, CartePetite, lireSaisie } from "./Cartes";
 import { annulerCopie, copierSemaine, dupliquerSeance, type Copie } from "../copie";
+// Le panneau d'une séance, lourd (courbes) : chargé quand on en ouvre une (24/12/2026).
+const Panneau = dynamic(() => import("./Panneau"), { ssr: false, loading: () => <div className="p-5 font-semibold text-slate-400">Chargement…</div> });
 
 type Course = { id: string; user_id: string; date: string; name: string | null };
 

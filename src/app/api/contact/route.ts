@@ -1,5 +1,6 @@
 import { Resend } from "resend";
 import { NextRequest, NextResponse } from "next/server";
+import { supabase } from "@/lib/supabaseClient";
 
 export async function POST(req: NextRequest) {
   const resend = new Resend(process.env.RESEND_API_KEY);
@@ -13,6 +14,11 @@ export async function POST(req: NextRequest) {
   if (!prenom || !sport || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return NextResponse.json({ error: "Champs manquants" }, { status: 400 });
   }
+
+  // Trois messages par heure et par adresse, comptés par la base (24/12/2026). Si elle ne répond pas, on laisse passer.
+  const adresse = req.headers.get("x-nf-client-connection-ip") ?? req.headers.get("x-forwarded-for")?.split(",")[0].trim() ?? "?";
+  const { data: permis } = await supabase.rpc("contact_permis", { p_adresse: adresse });
+  if (permis === false) return NextResponse.json({ error: "Trop de messages" }, { status: 429 });
 
   const { error } = await resend.emails.send({
     from: "C'est Ludique <onboarding@resend.dev>",

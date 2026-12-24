@@ -176,7 +176,7 @@ function Reglages() {
   async function rejoindreCoach() {
     if (!moi) return;
     const { data, error } = await supabase.rpc("coach_par_code", { p_code: codeCoach.trim() });
-    if (error || !data) { setMessage(error ? "Ça n'a pas marché, réessaie dans un instant." : "Ce code ne correspond à aucun coach. Vérifie-le avec lui."); return; }
+    if (error || !data) { setMessage(error ? (/essais/i.test(error.message) ? error.message : "Ça n'a pas marché, réessaie dans un instant.") : "Ce code ne correspond à aucun coach. Vérifie-le avec lui."); return; }
     const { error: lien } = await supabase.from("users").update({ coach_id: data }).eq("id_auth", moi.id_auth);
     setMessage(lien ? "Ça n'a pas marché, réessaie dans un instant." : "Ton coach est relié à ton compte.");
     setCodeCoach("");

@@ -40,7 +40,7 @@ function SignupForm() {
     if (form.role === "athlete" && form.coachCode.trim()) {
       const { data: c, error: souci } = await supabase.rpc("coach_par_code", { p_code: form.coachCode.trim() });
       if (souci || !c) {
-        setError(souci ? "Pas de réseau ? Réessaie dans un instant." : "Ce code ne correspond à aucun coach. Vérifie-le avec lui.");
+        setError(souci ? (/essais/i.test(souci.message) ? souci.message : "Pas de réseau ? Réessaie dans un instant.") : "Ce code ne correspond à aucun coach. Vérifie-le avec lui.");
         setLoading(false);
         return;
       }

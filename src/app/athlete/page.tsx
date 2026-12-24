@@ -37,6 +37,7 @@ import AdapterSeance from "../AdapterSeance";
 import DessinSeance, { useFtp } from "../DessinSeance";
 import Vignettes from "../Vignettes";
 import NouvelleSeance from "../NouvelleSeance";
+import VueMois from "./VueMois";
 import EnvoyerMontre from "../EnvoyerMontre";
 import { CarteDuJour, TuilesSemaine } from "../AccueilJour";
 import { lireDessin } from "../dessin-seance";
@@ -945,6 +946,8 @@ function AthletePage() {
   const router = useRouter();
   const [athlete, setAthlete] = useState<UserType | null>(null);
   const [weekOffset, setWeekOffset] = useState(0);
+  // La vue Mois, comme l'app (24/12/2026) : le mois affiché, ou null pour la semaine.
+  const [mois, setMois] = useState<dayjs.Dayjs | null>(null);
   const weekStart = useMemo(() => dayjs().startOf("week").add(weekOffset, "week"), [weekOffset]);
   const weekDays = useMemo(() => Array.from({ length: 7 }, (_, i) => weekStart.add(i, "day")), [weekStart]);
 
@@ -1210,9 +1213,16 @@ function AthletePage() {
           </div>
           
           <div className="flex items-center bg-slate-100 rounded-full p-1 gap-2 border border-slate-200">
-            <button onClick={() => setWeekOffset(w => w - 1)} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretLeft size={18}/></button>
-            <div className="text-sm font-bold text-slate-700 w-32 text-center">S{weekStart.isoWeek()} • {weekStart.format("DD MMM")}</div>
-            <button onClick={() => setWeekOffset(w => w + 1)} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretRight size={18}/></button>
+            <button aria-label="Avant" onClick={() => (mois ? setMois(mois.subtract(1, "month")) : setWeekOffset(w => w - 1))} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretLeft size={18}/></button>
+            <div className="text-sm font-bold text-slate-700 w-32 text-center first-letter:uppercase">{mois ? mois.format("MMMM YYYY") : <>S{weekStart.isoWeek()} • {weekStart.format("DD MMM")}</>}</div>
+            <button aria-label="Après" onClick={() => (mois ? setMois(mois.add(1, "month")) : setWeekOffset(w => w + 1))} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretRight size={18}/></button>
+          </div>
+          <div className="flex rounded-full border border-slate-200 bg-slate-100 p-1 text-sm font-bold">
+            {(["Semaine", "Mois"] as const).map((nom) => {
+              const actif = (nom === "Mois") === !!mois;
+              return <button key={nom} aria-pressed={actif} onClick={() => { if (!actif) setMois(nom === "Mois" ? weekStart.add(3, "day").startOf("month") : null); }}
+                className={`rounded-full px-3 py-1 transition ${actif ? "bg-white text-slate-800 shadow-sm" : "text-slate-500"}`}>{nom}</button>;
+            })}
           </div>
 
           <div className="flex items-center gap-2">
@@ -1280,6 +1290,13 @@ function AthletePage() {
             </div>
           )}
 
+          {mois && athlete ? (
+            <VueMois athleteId={athlete.id_auth} mois={mois} relire={refreshTick}
+              onSeance={(s) => { setCurrentSession(s as unknown as SessionType); setValidateOpen(true); }}
+              onAbsence={(a) => { setAbsenceDate(a.date); setEditAbsence(a as unknown as AbsenceType); setAbsenceOpen(true); }}
+              onAjouter={setAjout}
+              onSemaine={(j) => { setWeekOffset(dayjs(j).startOf("week").diff(dayjs().startOf("week"), "week")); setMois(null); }} />
+          ) : (<>
           <DragDropContext onDragEnd={onDragEnd}>
             <div className="grid grid-cols-1 md:grid-cols-7 gap-3">
               {weekDays.map((d) => {
@@ -1399,6 +1416,7 @@ function AthletePage() {
               </div>
             </div>
           )}
+          </>)}
 
           <div className="mt-5">
           {athlete && (
@@ -1463,6 +1481,7 @@ function AthletePage() {
           // La ligne relue en base est celle du coach : on y remet SA version (grossesse, 15/10/2026).
           const [o] = await superposerAdaptees([ss]).catch(() => [ss]);
           majSeances(prev => prev.map(x => x.id === ss.id ? { ...o, vu_coach: x.vu_coach } : x));
+          if (mois) setRefreshTick((t) => t + 1);   // le mois a sa propre lecture
         }}
       />
       {athlete && ajout && (
@@ -1480,6 +1499,7 @@ function AthletePage() {
                     setAbsenceOpen(false);
                     if (isEdit) setAbsences(prev => prev.map(x => x.id === aa.id ? aa : x));
                     else setAbsences(prev => [...prev, aa]);
+                    if (mois) setRefreshTick((t) => t + 1);
                 }}
                 initial={editAbsence}
                 athleteId={athlete.id_auth}

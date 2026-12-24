@@ -23,6 +23,7 @@ import { creneauxCoach, heureCourte, ROSE } from "../../grossesse";
 import Panneau, { type Seance, type Vue } from "./Panneau";
 import { AjoutRapide, Bascule, CarteSeance, lireSaisie } from "./Cartes";
 import Equipe from "./Equipe";
+import { chargeCourse, chargeSeance } from "../../charge";
 import { ForceSalleCoach } from "../../ForceSalle";
 import SouplesseTests from "../../SouplesseTests";
 import { annulerCopie, copierSemaine, type Copie } from "../copie";
@@ -244,6 +245,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
   const phrase = douleur ? `« ${douleur.athlete_comment?.trim()} » ${dayjs(douleur.date).format("dddd")}` : signal?.raison ?? g?.raison ?? null;
   const couleurPhrase = douleur ? "#b91c1c" : NIVEAU[signal?.niveau ?? g?.niveau ?? "inconnu"].couleur;
   const faites = seances.filter((x) => x.status === "valide").length;
+  const charge = Math.round(seances.reduce((a, x) => a + chargeSeance(x), 0) + absences.reduce((a, x) => a + (x.type === "competition" ? chargeCourse(x as Parameters<typeof chargeCourse>[0]) : 0), 0));
   const heures = seances.reduce((a, x) => a + (x.planned_hour ?? 0), 0);
   const auj = dayjs().format("YYYY-MM-DD");
   const semaineCourante = dayjs().startOf("isoWeek").format("YYYY-MM-DD");
@@ -349,6 +351,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
           </label>
           <span className="text-sm font-extrabold">{faites} faite{faites > 1 ? "s" : ""} / {seances.length} prévue{seances.length > 1 ? "s" : ""}</span>
           {heures > 0 && <span className="text-sm font-bold text-slate-500">· {duree(heures)}</span>}
+          {charge > 0 && <span className="text-sm font-bold text-amber-700" title="Ressenti × durée des séances faites">· charge {charge}</span>}
         </section>
 
         {bilan && (bilanTexte || bilan.comment) && (

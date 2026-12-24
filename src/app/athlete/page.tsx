@@ -253,6 +253,10 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
   const [status, setStatus] = useState<string>(initial?.status || "");
   const [syncOpen, setSyncOpen] = useState(false);
   const [montre, setMontre] = useState(false);
+  // Changer le nom ou les consignes de sa séance, comme le crayon de l'app (24/12/2026).
+  const [crayon, setCrayon] = useState(false);
+  const [titre, setTitre] = useState(initial?.title ?? "");
+  const [consignes, setConsignes] = useState(initial?.planned_inter ?? "");
   const [syncMode, setSyncMode] = useState<"sync" | "merge">("sync");
   const [rpe, setRpe] = useState<number | null>(initial?.rpe ?? null);
   const [comment, setComment] = useState<string>(initial?.athlete_comment || "");
@@ -271,6 +275,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
     setMinutes(Math.round((ph % 1) * 60));
     setShowRpeHelp(false);
     setVoirOriginal(false);
+    setCrayon(false); setTitre(initial?.title ?? ""); setConsignes(initial?.planned_inter ?? "");
   }, [open, initial]);
 
   const ftpDessin = useFtp(initial?.user_id, initial?.sport);
@@ -285,7 +290,8 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
 
   // Fermer avec une note ou un mot pas enregistrés : on demande d'abord (24/12/2026, comme l'app).
   async function fermer() {
-    const change = rpe !== (initial!.rpe ?? null) || comment !== (initial!.athlete_comment || "");
+    const change = rpe !== (initial!.rpe ?? null) || comment !== (initial!.athlete_comment || "")
+      || (crayon && (titre !== (initial!.title ?? "") || consignes !== (initial!.planned_inter ?? "")));
     if (change && !await demander("Fermer sans enregistrer ?\nCe que tu as noté sera perdu.", "Fermer", true)) return;
     onClose();
   }
@@ -305,6 +311,8 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
         athlete_comment: comment,
         // Séance adaptée (grossesse, 15/10/2026) : la durée prévue du coach reste la sienne ;
         // seule la durée RÉELLE (séance faite) est enregistrée. Jamais title ni planned_inter.
+        ...(crayon && !initial!.adaptee && titre.trim() !== (initial!.title ?? "") ? { title: titre.trim() } : {}),
+        ...(crayon && !initial!.adaptee && consignes !== (initial!.planned_inter ?? "") ? { planned_inter: consignes.trim() } : {}),
         ...(dureeChangee && (!initial!.adaptee || status === "valide") ? { planned_hour: duree } : {}),
       };
       const { data, error } = await supabase.from("sessions").update(payload).eq("id", initial!.id).select().single();
@@ -324,8 +332,17 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
           <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={fermer} />
           <form onSubmit={submit} className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
-                <span className="w-2 h-6 bg-emerald-500 rounded-full"/> Valider la séance
+                <span className="w-2 h-6 bg-emerald-500 rounded-full shrink-0"/> <span className="flex-1 min-w-0 truncate">{initial.title || SPORT_NOM[initial.sport ?? ""] || "Séance"}</span>
+                {!isDone && !initial.adaptee && !initial.test && (
+                  <button type="button" aria-label="Modifier la séance" aria-pressed={crayon} onClick={() => setCrayon((v) => !v)} className={`w-9 h-9 rounded-full grid place-items-center ${crayon ? "bg-blue-100 text-blue-700" : "bg-slate-100 text-slate-600 hover:bg-slate-200"}`}><PencilSimple size={16} weight="bold"/></button>
+                )}
             </h3>
+            {crayon && (
+              <div className="space-y-2">
+                <input value={titre} onChange={(e) => setTitre(e.target.value)} placeholder="Nom de la séance" aria-label="Nom de la séance" className="w-full rounded-lg border border-slate-200 p-2 bg-slate-50 font-bold focus:bg-white" />
+                <textarea value={consignes} onChange={(e) => setConsignes(e.target.value)} placeholder="Ce qu'il faut faire" aria-label="Ce qu'il faut faire" className="w-full rounded-lg border border-slate-200 p-2 min-h-[110px] bg-slate-50 focus:bg-white" />
+              </div>
+            )}
 
             {!isDone && <Vignettes seance={initial} />}
             {/* Séance de vélo pas encore faite : la lancer sur le home-trainer (31/10/2026) */}
@@ -371,7 +388,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
               </div>
             )}
             {/* Pas de dessin (renfo, salle, texte libre) : les consignes telles quelles */}
-            {!isDone && !initial.adaptee && !!initial.planned_inter?.trim() && (!!initial.test || lireDessin((initial as { workout_text?: string | null }).workout_text).length < 2) && (
+            {!crayon && !isDone && !initial.adaptee && !!initial.planned_inter?.trim() && (!!initial.test || lireDessin((initial as { workout_text?: string | null }).workout_text).length < 2) && (
               <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 whitespace-pre-line">{initial.planned_inter}</p>
             )}
             {grossesse && !isDone && !initial.adaptee && !initial.test && (
@@ -1001,40 +1018,41 @@ function AthletePage() {
 
   // Load Data
   useEffect(() => {
+    let annule = false;   // une semaine quittée avant sa réponse n'écrase pas la suivante
     (async () => {
       if (!athlete?.id_auth) return;
       const start = weekStart.format("YYYY-MM-DD");
       const end = weekStart.add(6, "day").format("YYYY-MM-DD");
-      
-      const { data: sess } = await supabase.from("sessions").select("*").eq("user_id", athlete.id_auth).gte("date", start).lte("date", end);
-      // « Vu par ton coach » : marqué automatiquement quand il ouvre ta fiche.
-      const { data: vus } = await supabase.from("vus_coach").select("objet_id").eq("athlete_id", athlete.id_auth).eq("objet", "seance");
+      const pid = (athlete as UserType & { partner_id?: string | null }).partner_id;
+
+      const [{ data: sess, error: souci }, { data: vus }, { data: abs }, { data: ps }, { data: pu }, rdv, { data: review }] = await Promise.all([
+        supabase.from("sessions").select("*").eq("user_id", athlete.id_auth).gte("date", start).lte("date", end),
+        // « Vu par ton coach » : marqué automatiquement quand il ouvre ta fiche.
+        supabase.from("vus_coach").select("objet_id").eq("athlete_id", athlete.id_auth).eq("objet", "seance"),
+        supabase.from("absences_competitions").select("*").eq("user_id", athlete.id_auth).gte("date", start).lte("date", end),
+        pid ? supabase.from("sessions").select("id, sport, title, planned_hour, status, date, planned_inter, intensity").eq("user_id", pid).gte("date", start).lte("date", end).order("date") : Promise.resolve({ data: null }),
+        pid ? supabase.from("users").select("name").eq("id_auth", pid).maybeSingle() : Promise.resolve({ data: null }),
+        rdvDuPlanning([athlete.id_auth, pid], start, end).catch(() => []),
+        supabase.from("weekly_reviews").select("id, rpe_life, comment, fatigue, sommeil, stress, jambes, douleur, douleur_zone").eq("user_id", athlete.id_auth).eq("week_start", start).maybeSingle(),
+      ]);
+      if (annule || souci) return;   // hors réseau : on garde ce qui est à l'écran
       const vuIds = new Set((vus || []).map((v: any) => v.objet_id));
       // Grossesse (15/10/2026) : SA version des séances, superposée (et celle du duo s'il voit).
-      const miennes = await superposerAdaptees((sess || []) as SessionType[]).catch(() => (sess || []) as SessionType[]);
+      const [miennes, duo] = await Promise.all([
+        superposerAdaptees((sess || []) as SessionType[]).catch(() => (sess || []) as SessionType[]),
+        superposerAdaptees((ps || []) as SessionType[]).catch(() => (ps || []) as SessionType[]),
+      ]);
+      if (annule) return;
       const chargees = miennes.map((x) => ({ ...x, vu_coach: vuIds.has(x.id) }));
       setSessions(chargees);
       if (start === dayjs().startOf("week").format("YYYY-MM-DD")) setSemaineDuJour(chargees);
 
-      const { data: abs } = await supabase.from("absences_competitions").select("*").eq("user_id", athlete.id_auth).gte("date", start).lte("date", end);
       setAbsences((abs || []) as AbsenceType[]);
-
-      const pid = (athlete as UserType & { partner_id?: string | null }).partner_id;
-      if (pid) {
-        const [{ data: ps }, { data: pu }] = await Promise.all([
-          supabase.from("sessions").select("id, sport, title, planned_hour, status, date, planned_inter, intensity").eq("user_id", pid).gte("date", start).lte("date", end).order("date"),
-          supabase.from("users").select("name").eq("id_auth", pid).maybeSingle(),
-        ]);
-        const duo = await superposerAdaptees((ps || []) as SessionType[]).catch(() => (ps || []) as SessionType[]);
-        setPartner({ nom: (pu?.name || "").split(" ")[0], seances: duo });
-      } else setPartner({ nom: "", seances: [] });
-      setRdvs(await rdvDuPlanning([athlete.id_auth, pid], start, end).catch(() => []));
-
-      // Load Weekly Review
-      const { data: review } = await supabase.from("weekly_reviews").select("id, rpe_life, comment, fatigue, sommeil, stress, jambes, douleur, douleur_zone").eq("user_id", athlete.id_auth).eq("week_start", start).single();
+      setPartner({ nom: (pu?.name || "").split(" ")[0], seances: duo });
+      setRdvs(rdv);
       setWeeklyReview(review as WeeklyReviewType);
-
     })();
+    return () => { annule = true; };
   }, [athlete?.id_auth, weekStart, refreshTick]);
 
   // Ma grossesse active ? (pour le bouton d'ajout d'un rendez-vous)

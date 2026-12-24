@@ -52,8 +52,8 @@ function Lien({ href, actif, icone, children }: { href: string; actif: boolean; 
   );
 }
 
-function Menu({ moi, athletes, etats, chemin, athleteActif, onDeconnexion, etroit = false }: {
-  moi: Moi | null; athletes: AthleteCoque[]; etats: Map<string, EtatJour[]>; chemin: string; athleteActif: string | null; onDeconnexion: () => void; etroit?: boolean;
+function Menu({ moi, athletes, etats, chemin, athleteActif, onDeconnexion, onSoi, etroit = false }: {
+  moi: Moi | null; athletes: AthleteCoque[]; etats: Map<string, EtatJour[]>; chemin: string; athleteActif: string | null; onDeconnexion: () => void; onSoi: (oui: boolean) => void; etroit?: boolean;
 }) {
   const [copie, setCopie] = useState(false);
   const coach = moi?.role === "coach";
@@ -116,6 +116,10 @@ function Menu({ moi, athletes, etats, chemin, athleteActif, onDeconnexion, etroi
               <button onClick={() => { navigator.clipboard?.writeText(moi.code!); setCopie(true); setTimeout(() => setCopie(false), 1500); }}
                 className="rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs font-bold text-blue-600 hover:bg-blue-50">{copie ? "Copié" : "Copier"}</button>
             </div>
+            <label className="mt-2.5 flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer">
+              <input type="checkbox" checked={moi.selfCoached} onChange={(e) => onSoi(e.target.checked)} className="w-4 h-4 accent-blue-600" />
+              Je me coache aussi
+            </label>
           </div>
         )}
         <button onClick={onDeconnexion} title={etroit ? "Se déconnecter" : undefined} className={`w-full flex items-center gap-2.5 py-2 rounded-xl text-sm font-bold text-slate-500 hover:bg-rose-50 hover:text-rose-600 ${etroit ? "justify-center" : "px-3"}`}>
@@ -188,6 +192,14 @@ function CoqueEspace({ children, chemin }: { children: React.ReactNode; chemin: 
     })();
     return () => { annule = true; };
   }, [router, n]);
+  // « Je me coache aussi » (24/12/2026, comme l'app) : le coach apparaît dans sa liste.
+  const changerSoi = async (oui: boolean) => {
+    if (!moi) return;
+    setMoi({ ...moi, selfCoached: oui });
+    const { error } = await supabase.from("users").update({ self_coached: oui }).eq("id_auth", moi.id);
+    if (error) { setMoi({ ...moi, selfCoached: !oui }); return; }
+    recharger();
+  };
   // Reconnecté sous un autre compte : on relit tout.
   useEffect(() => {
     const { data } = supabase.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_IN" || ev === "SIGNED_OUT") setN((x) => x + 1); });
@@ -214,7 +226,7 @@ function CoqueEspace({ children, chemin }: { children: React.ReactNode; chemin: 
     router.push("/login");
   }
 
-  const menu = <Menu moi={moi} athletes={athletes} etats={etats} chemin={chemin} athleteActif={athleteActif} onDeconnexion={deconnexion} />;
+  const menu = <Menu moi={moi} athletes={athletes} etats={etats} chemin={chemin} athleteActif={athleteActif} onDeconnexion={deconnexion} onSoi={changerSoi} />;
 
   return (
     <Contexte.Provider value={{ moi, athletes, etats, recharger, setEtroit, setSansMenu }}>
@@ -223,7 +235,7 @@ function CoqueEspace({ children, chemin }: { children: React.ReactNode; chemin: 
         {/* Le menu disparaît pendant qu'on roule, sans toucher à l'arbre de la page
             (le home-trainer en cours ne doit jamais repartir de zéro). */}
         <aside className={`${sansMenu ? "hidden" : "hidden lg:block"} fixed inset-y-0 left-0 bg-white/70 backdrop-blur-xl border-r border-white/80 z-30 transition-[width] ${etroit ? "w-[72px]" : "w-60"}`}>
-          {etroit ? <Menu moi={moi} athletes={athletes} etats={etats} chemin={chemin} athleteActif={athleteActif} onDeconnexion={deconnexion} etroit /> : menu}
+          {etroit ? <Menu moi={moi} athletes={athletes} etats={etats} chemin={chemin} athleteActif={athleteActif} onDeconnexion={deconnexion} onSoi={changerSoi} etroit /> : menu}
         </aside>
         {/* Petit écran : barre du haut et menu en tiroir. */}
         <header className={`${sansMenu ? "hidden" : "lg:hidden"} sticky top-0 z-30 flex items-center gap-3 bg-white/95 backdrop-blur border-b border-slate-200 px-4 h-14`}>

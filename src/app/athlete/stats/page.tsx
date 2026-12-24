@@ -3,7 +3,7 @@
 // sport. Plus de podiums « Record » : règle produit, pas de record, on se
 // compare à soi-même. Même graphique que la page Équipe du coach.
 import { useCoque } from "../../Coque";
-import VolumeAnnee from "../../VolumeAnnee";
+import MonAnnee from "../../MonAnnee";
 import { MaForceSalle } from "../../ForceSalle";
 import SouplesseTests from "../../SouplesseTests";
 
@@ -14,9 +14,9 @@ function MesChiffres() {
     <div className="space-y-5 max-w-[1700px]">
       <header>
         <h1 className="text-[28px] font-extrabold">Mes chiffres</h1>
-        <p className="text-[15px] font-semibold text-slate-500">Ce que tu as fait, semaine après semaine. Ta forme et tes tests sont dans Progrès.</p>
+        <p className="text-[15px] font-semibold text-slate-500">Ce que tu as fait, mois après mois. Ta forme et tes tests sont dans Progrès.</p>
       </header>
-      <VolumeAnnee userId={moi.id} titre="Mon année" />
+      <MonAnnee userId={moi.id} />
       <MaForceSalle userId={moi.id} />
       <SouplesseTests userId={moi.id} titre="Mon petit test de souplesse" />
     </div>

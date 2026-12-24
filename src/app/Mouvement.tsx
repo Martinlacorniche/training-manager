@@ -1,6 +1,8 @@
 "use client";
 // Pendant web de App-Coach/components/Mouvement.tsx : la silhouette animée d'un exercice.
 import React, { useEffect, useRef, useState } from "react";
+import Chapeau from "./Chapeau";
+import { bonnet, repereTete } from "./fetes";
 import { type Mouvement as Mvt, type Pose, type Pt } from "./mouvements";
 
 // La silhouette animée d'un mouvement (lib/mouvements.ts) : elle passe d'une
@@ -66,7 +68,7 @@ export default function Mouvement({ m, largeur = 220, couleur = "#fff", accent =
     yeux.push([cx - uy * 3.3, cy + ux * 3.3], [cx + uy * 3.3, cy - ux * 3.3]);
   }
   return (
-    <svg width={largeur} height={largeur * 0.6} viewBox="0 0 200 120">
+    <svg width={largeur} height={largeur * 0.6} viewBox="0 0 200 120" style={{ overflow: "visible" }}>
       <line x1={6} y1={111} x2={194} y2={111} stroke={couleur} strokeOpacity={0.25} strokeWidth={2} />
       {m.decor?.map(([x1, y1, x2, y2], i) => <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} stroke={couleur} strokeOpacity={0.35} strokeWidth={4} strokeLinecap="round" />)}
       {m.charge === "elastique" && m.ancre && <polyline points={m.attache === "cheville" ? pts(p.chevilleD, m.ancre) : pts(p.mainD, m.ancre, p.mainG)} stroke={accent} strokeOpacity={0.8} strokeWidth={2} fill="none" />}
@@ -77,6 +79,7 @@ export default function Mouvement({ m, largeur = 220, couleur = "#fff", accent =
       <line x1={p.epaule[0]} y1={p.epaule[1]} x2={p.hanche[0]} y2={p.hanche[1]} stroke={couleur} strokeWidth={m.cote ? 17 : 9} strokeLinecap="round" />
       <circle cx={p.tete[0]} cy={p.tete[1]} r={9} fill={couleur} />
       {yeux.map(([x, y], i) => <circle key={`y${i}`} cx={x} cy={y} r={1.7} fill={fond} />)}
+      <Chapeau formes={() => bonnet(repereTete(p.tete, p.epaule, m.face || p.piedD[0] >= p.chevilleD[0] ? 1 : -1), 9)} />
       {/* Un bébé dans les bras (05/10) : un cocon emmailloté posé d'une main à
           l'autre, la tête au bout avec un bonnet, les yeux fermés et un sourire. */}
       {m.charge === "bebe" && (() => {

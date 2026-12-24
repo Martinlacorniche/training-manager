@@ -5,6 +5,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import dayjs from "dayjs";
 import { ArrowRight, Bicycle, CaretRight, ChartLineUp, Check } from "@phosphor-icons/react";
+import Neige from "./Neige";
 import { Frise } from "./DessinSeance";
 import { lireDessin } from "./dessin-seance";
 import { vignettesDe, type SeancePrevue } from "./vignettes-seance";
@@ -36,7 +37,8 @@ export function CarteDuJour<S extends Seance>({ seances, onOuvrir }: { seances: 
   const reperes = faite ? duree(s.planned_hour) : vignettesDe(s).filter((v) => ["duree", "effort"].includes(v.cle)).map((v) => v.valeur).join(" · ");
   const jour = duJour.length ? "Aujourd'hui" : dayjs(s.date).format("dddd").replace(/^./, (l) => l.toUpperCase());
   return (
-    <div className="flex h-full flex-col gap-3.5 rounded-[26px] p-4" style={{ background: `linear-gradient(135deg, ${couleur}2e, ${couleur}12)` }}>
+    <div className="relative flex h-full flex-col gap-3.5 rounded-[26px] p-4 [&>*:not(:first-child)]:relative" style={{ background: `linear-gradient(135deg, ${couleur}2e, ${couleur}12)` }}>
+      <span className="absolute inset-0"><Neige /></span>
       <button type="button" onClick={() => onOuvrir(s)} className="flex flex-1 flex-col justify-center gap-3.5 text-left">
         <span className="flex w-full items-center gap-2">
           <span className="min-w-0 flex-1">

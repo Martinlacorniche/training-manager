@@ -148,9 +148,34 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dernier = useRef(s);
   // Ce qui attend encore d'être écrit : envoyé tout de suite si on ferme ou change de séance (24/12/2026).
-  const aEcrire = useRef<(() => void) | null>(null);
-  const vider = () => { if (minuteur.current) clearTimeout(minuteur.current); const f = aEcrire.current; aEcrire.current = null; f?.(); };
-  useEffect(() => { vider(); setF(s); setEtat(""); dernier.current = s; texteOuverture.current = s.planned_inter ?? ""; setAutreDuree(""); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const aEcrire = useRef<(() => Promise<void>) | null>(null);
+  // Consignes changées sur une séance qui avait un chrono : on le refait en quittant le texte ou la
+  // séance (comme l'app coach), sinon l'athlète le perdrait sans que le coach l'ait voulu.
+  const aRefaire = useRef<{ id: string; user_id: string } | null>(null);
+  const [chronoEtat, setChronoEtat] = useState<"" | "en_cours" | "rate">("");
+  const refaireChrono = async () => {
+    const cible = aRefaire.current;
+    aRefaire.current = null;
+    if (!cible) return;
+    const { id } = cible;
+    const ici = () => dernier.current.id === id;
+    if (ici()) setChronoEtat("en_cours");
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch(`${FONCTIONS}/transcribe-renfo`, {
+        method: "POST", headers: { "Content-Type": "application/json", Authorization: `Bearer ${session?.access_token}` },
+        body: JSON.stringify({ session_id: id, user_id: cible.user_id }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) throw new Error(d.error);
+      const { data } = await supabase.from("sessions").select("*").eq("id", id).single();
+      if (data && ici()) { dernier.current = data as Seance; setF((x) => ({ ...x, timer_sequence: (data as Seance).timer_sequence })); setChronoEtat(""); }
+      if (data) onChange(data as Seance);
+    } catch { if (ici()) setChronoEtat("rate"); }
+  };
+  const vider = async () => { if (minuteur.current) clearTimeout(minuteur.current); const f = aEcrire.current; aEcrire.current = null; await f?.(); };
+  const quitter = () => { vider().then(refaireChrono); };
+  useEffect(() => { quitter(); setChronoEtat(""); setF(s); setEtat(""); dernier.current = s; texteOuverture.current = s.planned_inter ?? ""; setAutreDuree(""); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function changer(p: Partial<Seance>) {
     const n = { ...f, ...p };
@@ -163,8 +188,8 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
       const maj: Record<string, unknown> = { sport: n.sport, title: n.title, date: n.date, intensity: n.intensity, planned_inter: n.planned_inter };
       // La durée seulement si le coach l'a changée (la sortie a pu arriver entre-temps), et la durée prévue avec.
       if ((avant.planned_hour ?? null) !== (n.planned_hour ?? null)) { maj.planned_hour = n.planned_hour; maj.prescribed_hour = n.planned_hour; }
-      // Consignes modifiées : le chrono généré ne correspond plus (même règle que l'app coach).
-      if (avant.timer_sequence && (avant.planned_inter || "") !== (n.planned_inter || "")) maj.timer_sequence = null;
+      // Consignes modifiées : le chrono généré ne correspond plus. Effacé tout de suite, refait en quittant le texte.
+      if (avant.timer_sequence && (avant.planned_inter || "") !== (n.planned_inter || "")) { maj.timer_sequence = null; aRefaire.current = n.planned_inter?.trim() ? { id, user_id: avant.user_id } : null; }
       const { data, error } = await supabase.from("sessions").update(maj).eq("id", id).select().single();
       if (error || !data) { if (dernier.current.id === id) setEtat("erreur"); return; }
       if (dernier.current.id === id) { dernier.current = data as Seance; setEtat("ok"); }
@@ -172,7 +197,7 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
     };
     minuteur.current = setTimeout(vider, 600);
   }
-  useEffect(() => () => vider(), []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => quitter(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const auj = dayjs().format("YYYY-MM-DD");
   const e = ETAT[etatSeance(f, auj)];
@@ -238,12 +263,13 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
       )}
       <div className="flex-1 flex flex-col min-h-[140px]">
         <Etiquette>CE QU&apos;IL FAUT FAIRE</Etiquette>
-        <textarea value={f.planned_inter ?? ""} onChange={(ev) => changer({ planned_inter: ev.target.value })} placeholder={"20′ tranquille\n3 × 10′ allure semi, 3′ trot entre\nLe reste tranquille"}
+        <textarea value={f.planned_inter ?? ""} onChange={(ev) => changer({ planned_inter: ev.target.value })} onBlur={quitter} placeholder={"20′ tranquille\n3 × 10′ allure semi, 3′ trot entre\nLe reste tranquille"}
           className="flex-1 min-h-[140px] rounded-xl border border-slate-200 p-3 text-sm font-semibold text-slate-700 leading-relaxed focus:outline-none focus:border-blue-500 resize-none" />
         {s.workout_text && <p className="text-xs font-semibold text-slate-400 mt-1.5">Déjà prête pour la montre{s.intervals_pushed_at ? " et envoyée" : ""}. Si tu changes les consignes, l&apos;athlète la renverra.</p>}
       </div>
       {(f.sport === "Renfo" || f.sport === "Muscu" || f.sport === "Mobilité") && (
-        <Chrono s={f} pret={etat !== "en_cours"} onMaj={(n) => { setF(n); dernier.current = n; onChange(n); }} />
+        <>{chronoEtat && <p role="status" className={`text-xs font-bold ${chronoEtat === "rate" ? "text-red-600" : "text-slate-500"}`}>{chronoEtat === "rate" ? "Le chrono n'a pas pu être refait : relance-le ici." : "Je refais le chrono avec tes nouvelles consignes…"}</p>}
+        <Chrono s={f} pret={etat !== "en_cours" && chronoEtat !== "en_cours"} onMaj={(n) => { setF(n); dernier.current = n; aRefaire.current = null; setChronoEtat(""); onChange(n); }} /></>
       )}
       <div className="flex items-center gap-2 text-xs font-bold">
         <span className="rounded-full px-2.5 py-1" style={{ background: e.fond, color: e.couleur }}>{e.nom}</span>

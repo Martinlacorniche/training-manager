@@ -31,8 +31,8 @@ import { Moteur, baisseDepart, type Etat, type Profil as ProfilCycliste } from "
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
 import { fluxDesPoints } from "./ht/flux";
-import { brouillonUtilisable, libelleSortie, nouvelId, type Sortie } from "./ht/secours";
-import { copier, ecrireBrouillon, effacerBrouillon, garderLaSortie, lireBrouillon, majCopie, reessayer, renvoyerEnAttente, retirerCopie } from "./ht/secoursEnvoi";
+import { brouillonUtilisable, ESSAI_S, TITRE_ESSAI, libelleSortie, nouvelId, type Sortie } from "./ht/secours";
+import { copier, ecrireBrouillon, effacerBrouillon, garderLaSortie, jourFait, lireBrouillon, majCopie, mettreAuJourFait, reessayer, renvoyerEnAttente, retirerCopie } from "./ht/secoursEnvoi";
 import { zoneCoeur, zoneEtape, ZONE_PAUSE } from "./ht/zones";
 import { Capteur, Simulateur, bluetoothDispo, messageConnexion, type EtatCapteur, type Source } from "./capteurs";
 import { Editeur } from "./Editeur";
@@ -127,6 +127,7 @@ function HomeTrainer() {
   const [fantomesActifs, setFantomesActifs] = useState<FantomeTrace[]>([]);
   const fantomesProchains = useRef<{ colId: string; liste: FantomeTrace[] } | null>(null);
   const [feuilleFantomes, setFeuilleFantomes] = useState<{ col: Col; liste: FantomeTrace[]; chargement: boolean } | null>(null);
+  const essaiCree = useRef<string | null>(null);   // la séance « essai » déjà créée par cette sortie
   const copieId = useRef<string | null>(null);   // la copie de secours de la sortie en cours
   const [pasEnvoyees, setPasEnvoyees] = useState(0);
   const [brouillon, setBrouillon] = useState<{ s: Sortie; texte: string } | null>(null);
@@ -332,7 +333,7 @@ function HomeTrainer() {
     const fp = fantomesProchains.current; fantomesProchains.current = null;
     setFantomesActifs(fp && c.col && fp.colId === c.col.id ? fp.liste : []);
     setBilanCol(null); setClassement(null); setNouveauRecord(false); setRpe(null); setAideRpe(false);
-    copieId.current = null;
+    copieId.current = null; essaiCree.current = null;
     setPhase("rouler");
     setEnvoi({ etat: "rien" }); setStravaTxt(null); setFavoriOk(false); setFavoriNom("");
     if (simu) { sim.current = new Simulateur(ecoute); sim.current.demarrer(); }
@@ -364,7 +365,7 @@ function HomeTrainer() {
   // ─── Copie de secours (25/11/2026) : rien n'est perdu si l'envoi échoue ───
   const sortieDe = (m: Moteur, o: Partial<Sortie> = {}): Sortie => ({
     id: copieId.current ?? (copieId.current = nouvelId(Date.now())), cree_le: Date.now(), userId: moi ?? "", sessionId: choix?.sessionId ?? null,
-    titre: choix?.titre ?? "Vélo", blocs: choix?.blocs ?? [], texteCourt: choix?.texteCourt ?? null, jour: dayjs().format("YYYY-MM-DD"),
+    titre: choix?.titre ?? "Vélo", blocs: choix?.blocs ?? [], texteCourt: choix?.texteCourt ?? null, jour: jourFait(m.points[0]?.ts ?? Date.now()),
     points: m.points, tours: m.tours, rr: m.rr, compliment: "", rpe: null, essais: 0, ...o,
   });
   const bravoPour = (m: Moteur, record: boolean) => {
@@ -501,21 +502,27 @@ function HomeTrainer() {
     const copie = copieId.current;
     if (copie) majCopie(copie, { rpe: note }).catch(() => {});
     try {
-      let sessionId = choix.sessionId;
+      // Moins de 5 min : un essai (capteur, réglage…). Il est gardé à part, la séance prévue reste à faire (comme l'app).
+      const essai = m.points.length < ESSAI_S;
+      let sessionId = essai ? essaiCree.current : choix.sessionId;
+      const cmp = m.comparatif();   // home-trainer contre capteur de puissance, pour la fiche
       if (sessionId) {
+        if (!essai) await mettreAuJourFait(sessionId, moi, jourFait(m.points[0].ts));   // prévue un autre jour : elle passe au jour où on l'a faite
         // Séance du planning écrite ici « à la main » : on y range aussi ses étapes
-        await supabase.from("sessions").update({ status: "valide", rpe: note, ...(choix.texteCourt && choix.blocs.length ? { workout_text: versIcu(choix.blocs), workout_target: "POWER" } : {}) }).eq("id", sessionId);
+        const { error } = await supabase.from("sessions").update({ status: "valide", rpe: note, ...(cmp ? { ht_capteur: cmp } : {}), ...(essai ? {} : choix.texteCourt && choix.blocs.length ? { workout_text: versIcu(choix.blocs), workout_target: "POWER" } : {}) }).eq("id", sessionId);
+        if (error) throw new Error(error.message);
       } else {
         const { data, error } = await supabase.from("sessions").insert({
-          user_id: moi, date: dayjs().format("YYYY-MM-DD"), sport: "Vélo", title: choix.titre,
-          planned_hour: Math.round(((dureeTotale(choix.blocs) || m.points.length) / 3600) * 100) / 100,
-          workout_text: choix.blocs.length ? versIcu(choix.blocs) : null, workout_target: choix.blocs.length ? "POWER" : null,
-          status: "valide", rpe: note,
+          user_id: moi, date: dayjs().format("YYYY-MM-DD"), sport: "Vélo", title: essai && choix.sessionId ? TITRE_ESSAI : choix.titre,
+          planned_hour: Math.round((((essai ? 0 : dureeTotale(choix.blocs)) || m.points.length) / 3600) * 100) / 100,
+          workout_text: choix.blocs.length && !essai ? versIcu(choix.blocs) : null, workout_target: choix.blocs.length && !essai ? "POWER" : null,
+          status: "valide", rpe: note, ...(cmp ? { ht_capteur: cmp } : {}),
         }).select("id").single();
         if (error) throw new Error(error.message);
         sessionId = data.id;
-        setChoix({ ...choix, sessionId });
-        if (copie) majCopie(copie, { sessionId }).catch(() => {});
+        if (essai) essaiCree.current = sessionId;   // « Réessayer » ne crée pas un deuxième essai
+        if (!(essai && choix.sessionId)) setChoix({ ...choix, sessionId });
+        if (copie) majCopie(copie, { sessionId, creee: true }).catch(() => {});
       }
       // 1) La garder chez nous TOUT DE SUITE (ht-garder, léger, sans Strava) : l'analyse est là.
       const flux = fluxDesPoints(m.points, m.tours);

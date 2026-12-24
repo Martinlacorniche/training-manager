@@ -6,7 +6,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import type { Point, Tour } from "./moteur";
-import type { Bloc } from "./seance";
+import { dureeTotale, type Bloc } from "./seance";
 
 export const CLE_ENVOIS = "ht:envois-en-attente";
 export const CLE_BROUILLON = "ht:brouillon";
@@ -19,11 +19,18 @@ export type Sortie = {
   id: string; cree_le: number; userId: string; sessionId: string | null;
   titre: string; blocs: Bloc[]; texteCourt: string | null; jour: string;   // jour : AAAA-MM-JJ
   points: Point[]; tours: Tour[]; rr: { ts: number; s: number }[];
+  allegee?: string | null;           // le home-trainer a allégé la séance prévue : les étapes vraiment lancées
   flux?: unknown;                    // gardé même quand les points sont allégés
   compliment: string; rpe: number | null; essais: number;
   maj?: number;                      // brouillon : dernière écriture
+  creee?: boolean;                   // la séance `sessionId` a été créée pour cette sortie (pas une séance du planning)
   gardee?: boolean;                  // la sortie est déjà dans notre base (ht-garder) : il ne reste que Strava / intervals.icu
 };
+
+/** Séance allégée après la salle : on range les étapes vraiment lancées et leur durée. Sans ça,
+ *  l'analyse compte « pas fait » un bloc jamais demandé (Tempo 3 × 10' lancé en 2 × 10', 22/12/2026). */
+export const etapesLancees = (allegee: string | null | undefined, blocs: Bloc[]) => (allegee && blocs.length
+  ? { workout_text: allegee, workout_target: "POWER", prescribed_hour: Math.round((dureeTotale(blocs) / 3600) * 100) / 100 } : {});
 
 export const nouvelId = (now: number) => `${now.toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
@@ -61,7 +68,13 @@ export const fluxPourEnvoi = (s: Sortie, calcule: unknown) => (s.gardee ? undefi
 /** Des courbes d'une autre source (Strava, icu, montre) sont arrivées : la copie n'a plus lieu d'être. Les nôtres (« ht ») ne comptent pas. */
 export const sortieDejaArrivee = (source: string | null | undefined) => !!source && source !== "ht";
 /** ht-garder / ht-envoi répondent sans erreur (« ignoree » compris : la règle anti-doublon a décidé). */
-export const gardeReussie = (erreur: unknown, reponse: { error?: string; status?: string } | null | undefined) => !erreur && !reponse?.error;
+export const gardeReussie = (erreur: unknown, reponse: { error?: string; status?: string } | null | undefined) => !erreur && !reponse?.error && reponse?.status !== "erreur";
+
+/** Moins de 5 min : un essai (capteur, réglage…), gardé à part ; la séance prévue reste à faire (22/12/2026). */
+export const ESSAI_S = 300;
+export const TITRE_ESSAI = "Essai home-trainer";
+/** La copie est celle d'un essai dont la séance à part n'existe pas encore. */
+export const essaiACreer = (s: Sortie) => s.points.length < ESSAI_S && !s.creee;
 
 /** Allège une copie : plus de points, on garde le flux (petit). */
 export const allegee = (s: Sortie): Sortie => ({ ...s, points: [], rr: [] });

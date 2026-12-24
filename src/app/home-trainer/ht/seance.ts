@@ -110,6 +110,8 @@ function puissance(j: string, ftp: number): [number, number] | null {
   m = /^(\d+)w$/.exec(t);
   if (m) return [Number(m[1]), Number(m[1])];
   if (ZONES[t]) return [ftp * ZONES[t], ftp * ZONES[t]];
+  m = /^(z\d)-z?(\d)$/.exec(t);                       // « Z2-Z3 »
+  if (m && ZONES[m[1]] && ZONES[`z${m[2]}`]) return [ftp * ZONES[m[1]], ftp * ZONES[`z${m[2]}`]];
   return null;
 }
 
@@ -158,7 +160,7 @@ export function depuisIcu(texte: string, ftp: number): Bloc[] {
     const l = brute.trim();
     if (!l) { courant = null; continue; }
     if (!l.startsWith("-")) {
-      const r = /(\d+)x\s*$/i.exec(l);
+      const r = /(\d+)\s*[x×]\s*$/i.exec(l);
       courant = { fois: r ? Number(r[1]) : 1, etapes: [] };
       blocs.push(courant);
       continue;
@@ -167,10 +169,13 @@ export function depuisIcu(texte: string, ftp: number): Bloc[] {
     const lap = /^press\s+lap\s+/i.test(corps);
     corps = corps.replace(/^press\s+lap\s+/i, "");
     const jetons = corps.split(/\s+/).filter(Boolean);
-    const s = lireDuree(jetons[0] ?? "");
-    if (s == null) continue;                    // distance ou ligne illisible : ignorée
-    // « 55-65% » peut s'écrire « 55% - 65% » : on recolle
-    const reste = jetons.slice(1).join(" ").replace(/\s*-\s*/g, "-").split(/\s+/).filter(Boolean);
+    // La durée peut suivre un nom (« Souple 10m 150w ») ; un chiffre nu n'en est pas une.
+    const i = jetons.findIndex((j) => /^\d.*[hms'"]/i.test(j) && lireDuree(j) != null);
+    if (i < 0) continue;                        // distance ou ligne illisible : ignorée
+    const s = lireDuree(jetons[i])!;
+    // « 55-65% » peut s'écrire « 55% - 65% », « 145 bpm » avec un espace : on recolle. Un
+    // tiret suivi d'un mot (« 150w - souple ») n'est pas une fourchette.
+    const reste = jetons.slice(i + 1).join(" ").replace(/([\d%wm])\s*-\s*(?=z?\d)/gi, "$1-").replace(/(\d)\s+(bpm|rpm)\b/gi, "$1$2").split(/\s+/).filter(Boolean);
     const e: Etape = { s, ...lireCible(reste, ftp), ...(lap ? { lap: true } : {}) };
     if (!courant) { courant = { fois: 1, etapes: [] }; blocs.push(courant); }
     courant.etapes.push(e);

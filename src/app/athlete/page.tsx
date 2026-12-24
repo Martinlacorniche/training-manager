@@ -21,7 +21,7 @@ import {
   CaretLeft, CaretRight,
   ChartLineUp,
   Smiley, SmileySad, SmileyMeh, Notebook, WarningCircle, Question, X,
-  ArrowsClockwise, LinkSimple, BabyCarriage, MagicWand
+  ArrowsClockwise, LinkSimple, BabyCarriage, MagicWand, Watch as WatchIcone
 } from "@phosphor-icons/react";
 
 // DnD
@@ -37,6 +37,7 @@ import AdapterSeance from "../AdapterSeance";
 import DessinSeance, { useFtp } from "../DessinSeance";
 import Vignettes from "../Vignettes";
 import NouvelleSeance from "../NouvelleSeance";
+import EnvoyerMontre from "../EnvoyerMontre";
 import { CarteDuJour, TuilesSemaine } from "../AccueilJour";
 import { lireDessin } from "../dessin-seance";
 import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, duree, etatSeance } from "../commun";
@@ -251,6 +252,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
   const [voirOriginal, setVoirOriginal] = useState(false);
   const [status, setStatus] = useState<string>(initial?.status || "");
   const [syncOpen, setSyncOpen] = useState(false);
+  const [montre, setMontre] = useState(false);
   const [syncMode, setSyncMode] = useState<"sync" | "merge">("sync");
   const [rpe, setRpe] = useState<number | null>(initial?.rpe ?? null);
   const [comment, setComment] = useState<string>(initial?.athlete_comment || "");
@@ -384,9 +386,9 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
             <div className="grid grid-cols-2 gap-4">
               <label className="text-sm font-bold text-slate-700">Statut
                 <select value={status} onChange={(e)=>setStatus(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 bg-slate-50 focus:bg-white transition">
-                  <option value="">A faire</option>
+                  <option value="">À faire</option>
                   <option value="valide">✅ Faite</option>
-                  <option value="non_valide">❌ Non faite</option>
+                  <option value="non_valide">❌ Pas faite</option>
                 </select>
               </label>
               
@@ -425,11 +427,19 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
               <a href={`/seance/${initial.id}`} className="inline-block text-sm font-bold text-blue-600 hover:underline">Analyse détaillée →</a>
             )}
 
+            {/* Comme l'app : une séance à faire, écrite, d'un sport que la montre sait guider. */}
+            {!isDone && !initial.strava_activity_id && ["Run", "Trail", "Vélo", "Natation"].includes(initial.sport ?? "") && !!initial.planned_inter?.trim() && (
+              <button type="button" onClick={() => setMontre(true)}
+                className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-800 font-bold hover:bg-cyan-100">
+                <WatchIcone size={16}/> {(initial as { intervals_pushed_at?: string | null }).intervals_pushed_at ? "Renvoyer sur ma montre" : "Envoyer sur ma montre"}
+              </button>
+            )}
+
             {/* Une séance à venir n'a pas encore de sortie à relier (22/12/2026) */}
             {stravaConnected && !initial!.strava_activity_id && (initial!.date ?? "") <= new Date().toLocaleDateString("sv-SE") && (
               <button type="button" onClick={() => { setSyncMode("sync"); setSyncOpen(true); }}
                 className="w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-orange-300 bg-orange-50 text-orange-600 font-bold hover:bg-orange-100">
-                <ArrowsClockwise size={16}/> Forcer la synchro Strava
+                <ArrowsClockwise size={16}/> Relier ma sortie Strava
               </button>
             )}
             {stravaConnected && initial!.strava_imported && initial!.strava_activity_id && (
@@ -448,6 +458,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
           </form>
         </div>
       )}
+      {montre && <EnvoyerMontre seance={initial} onFermer={(envoyee) => { setMontre(false); if (envoyee) onSynced(); }} />}
       <StravaSyncDialog
         open={syncOpen}
         onClose={() => setSyncOpen(false)}

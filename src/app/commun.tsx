@@ -57,7 +57,7 @@ export const ETAT: Record<Etat, { nom: string; couleur: string; fond: string }> 
   faite: { nom: "Faite", couleur: "#15803d", fond: "#dcfce7" },
   pas_faite: { nom: "Pas faite", couleur: "#b91c1c", fond: "#fee2e2" },
   pas_renseignee: { nom: "Pas renseignée", couleur: "#b45309", fond: "#fef3c7" },
-  a_faire: { nom: "Prévue", couleur: "#475569", fond: "#e2e8f0" },
+  a_faire: { nom: "À faire", couleur: "#475569", fond: "#e2e8f0" },
 };
 
 export function initiales(nom?: string | null): string {

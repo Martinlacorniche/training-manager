@@ -91,7 +91,8 @@ export function poidsTravail(p: number, cp: number): number {
 /** La fatigue des jours d'avant (21/12/2026), choix de Martin : elle suit l'INDICE DE CHARGE
  *  (ressenti × heures, tous sports, salle comprise), glissant, sans remise à zéro le lundi.
  *  Charge récente (moyenne lissée sur 3 jours) comparée à l'habitude (28 jours) : chaque « 1× »
- *  au-dessus de l'habitude retire 12 % à la puissance critique et à la réserve, au plus 25 %.
+ *  au-dessus de l'habitude retire 12 % à la réserve, au plus 25 % (plus à la puissance critique
+ *  depuis le 22/12/2026 : trop sévère après du vélo facile et de la salle).
  *  Calé sur le MyWhoosh Championships de Martin (7 étapes, 07-14/07/2026 : meilleur 15 min
  *  295 → 274 → 277 → 240 → 235 → repos → 261 → 263 W), écart moyen ~3 points. Un seul
  *  cycliste, 6 points : à recaler avec d'autres courses.
@@ -161,6 +162,7 @@ export class Moteur {
   private ht: { w?: number; cad?: number; kmh?: number; t: number } = { t: 0 };
   private ped: { w?: number; cad?: number; t: number } = { t: 0 };
   private cardio: { bpm?: number; t: number } = { t: 0 };
+  private cmp = { ht: 0, ped: 0, n: 0 };   // toute la séance : home-trainer et capteur, seconde par seconde
 
   private masse: number;
   private cp: number | null;
@@ -376,6 +378,8 @@ export class Moteur {
       else this.lache = 0;
     }
 
+    // En pause, le rattrapage repart de zéro : sinon la reprise ajoute la pause à la sortie.
+    if (this.pause !== "non") this.dernierPoint = 0;
     // Enregistrement : un point par seconde, hors pause. Des tics sautés
     // (moins d'une minute) se rattrapent : une seconde = un point, toujours.
     if (this.pause === "non" && !this.fini && now - this.dernierPoint >= PAS) {
@@ -398,6 +402,7 @@ export class Moteur {
       }
       this.dernierPoint = now;
       if (w != null && this.frais(this.ped.t, now) && this.frais(this.ht.t, now) && this.ht.w != null && this.ped.w != null) {
+        if (this.ped.w >= 50) { this.cmp.ht += this.ht.w; this.cmp.ped += this.ped.w; this.cmp.n++; }
       }
     }
 
@@ -419,6 +424,13 @@ export class Moteur {
     };
   }
 
+  /** Home-trainer contre capteur de puissance, en moyenne sur la séance (17/12/2026,
+   *  « le home-trainer dit 140 pour 180 ? ») : null sans capteur ou sous 1 min de mesures
+   *  à plus de 50 W. Les watts gardés sont ceux du capteur ; l'écart, lui, se perdait. */
+  comparatif(): { ht: number; capteur: number; s: number } | null {
+    if (this.cmp.n < 60) return null;
+    return { ht: Math.round(this.cmp.ht / this.cmp.n), capteur: Math.round(this.cmp.ped / this.cmp.n), s: this.cmp.n };
+  }
 }
 
 class Somme {

@@ -2,7 +2,7 @@
 // Pendant web de App-Coach/components/Mouvement.tsx : la silhouette animée d'un exercice.
 import React, { useEffect, useRef, useState } from "react";
 import Chapeau from "./Chapeau";
-import { bonnet, repereTete } from "./fetes";
+import { coiffe, repereTete } from "./fetes";
 import { type Mouvement as Mvt, type Pose, type Pt } from "./mouvements";
 
 // La silhouette animée d'un mouvement (lib/mouvements.ts) : elle passe d'une
@@ -79,7 +79,7 @@ export default function Mouvement({ m, largeur = 220, couleur = "#fff", accent =
       <line x1={p.epaule[0]} y1={p.epaule[1]} x2={p.hanche[0]} y2={p.hanche[1]} stroke={couleur} strokeWidth={m.cote ? 17 : 9} strokeLinecap="round" />
       <circle cx={p.tete[0]} cy={p.tete[1]} r={9} fill={couleur} />
       {yeux.map(([x, y], i) => <circle key={`y${i}`} cx={x} cy={y} r={1.7} fill={fond} />)}
-      <Chapeau formes={() => bonnet(repereTete(p.tete, p.epaule, m.face || p.piedD[0] >= p.chevilleD[0] ? 1 : -1), 9)} />
+      <Chapeau formes={(s) => coiffe(s, repereTete(p.tete, p.epaule, m.face || p.piedD[0] >= p.chevilleD[0] ? 1 : -1), 9)} />
       {/* Un bébé dans les bras (05/10) : un cocon emmailloté posé d'une main à
           l'autre, la tête au bout avec un bonnet, les yeux fermés et un sourire. */}
       {m.charge === "bebe" && (() => {

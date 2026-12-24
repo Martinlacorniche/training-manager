@@ -26,5 +26,13 @@ export function volumeAnnee(lignes: Ligne[], annee: number): { mois: MoisAnnee[]
   return { mois, total: mois.reduce((a, m) => a + m.total, 0), dernier: dernier < 0 ? null : dernier };
 }
 
+export type EtapeFilm = { mois: number; g: Groupe; avant: number; cumul: number };
+/** Le film du Nouvel An : un mois avec du sport = une étape, avec son sport principal et les heures qui montent. */
+export function filmAnnee(mois: MoisAnnee[]): EtapeFilm[] {
+  let cumul = 0;
+  return mois.flatMap((m, i) => (m.total > 0 ? [{ mois: i, g: m.parts[0].g, avant: cumul, cumul: (cumul += m.total) }] : []));
+}
+export const DUREE_ETAPE = 1150;
+
 /** « 45 min », « 21 h » : à l'année, les minutes n'apprennent rien. */
 export const heures = (h: number) => (h * 60 < 59.5 ? `${Math.round(h * 60)} min` : `${Math.round(h)} h`);

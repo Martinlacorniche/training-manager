@@ -37,6 +37,7 @@ import NouvelleSeance from "../NouvelleSeance";
 import VueMois from "./VueMois";
 import EnvoyerMontre from "../EnvoyerMontre";
 import { CarteDuJour, TuilesSemaine } from "../AccueilJour";
+import NouvelAn from "../NouvelAn";
 import { lireDessin } from "../dessin-seance";
 import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, duree, etatSeance } from "../commun";
 
@@ -1133,6 +1134,8 @@ function AthletePage() {
         <section className="col-span-12 2xl:col-span-10">
           {/* Rien tant qu'il n'y a ni grossesse visible ni surprise déclenchée */}
           <CarteBebe userId={athlete?.id_auth} partnerId={(athlete as UserType & { partner_id?: string | null } | null)?.partner_id} />
+
+          {athlete && <NouvelAn userId={athlete.id_auth} />}
 
           {/* Le haut de l'accueil, comme l'app (22/12/2026) : la séance du jour, puis les chiffres de la semaine affichée. */}
           {athlete && (

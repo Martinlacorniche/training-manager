@@ -3,12 +3,12 @@
 import React, { useEffect, useState } from "react";
 import { type Allure, CYCLE, HAUT, LARGE, scene } from "./allures";
 import Chapeau from "./Chapeau";
-import { bonnetDeScene } from "./fetes";
+import { coiffeDeScene } from "./fetes";
 
 // Trace le bonhomme de lib/allures.ts, ~30 images/s ; `actif` à false : il se fige (batterie).
 const OPACITE = { pres: 1, loin: 0.45, sport: 1, decor: 0.25 };
 
-export default function BonhommeSport({ allure, largeur, couleur, actif }: { allure: Allure; largeur: number; couleur: string; actif: boolean }) {
+export default function BonhommeSport({ allure, largeur, couleur, actif, corps = "#334155" }: { allure: Allure; largeur: number; couleur: string; actif: boolean; corps?: string }) {
   const [t, setT] = useState(0);
   useEffect(() => {
     if (!actif) return;
@@ -27,13 +27,13 @@ export default function BonhommeSport({ allure, largeur, couleur, actif }: { all
   return (
     <svg width={largeur} height={(largeur * HAUT) / LARGE} viewBox={`0 0 ${LARGE} ${HAUT}`} style={{ overflow: "visible" }}>
       {formes.map((x, i) => {
-        const c = x.ton === "sport" ? couleur : "#334155", o = OPACITE[x.ton];
+        const c = x.ton === "sport" ? couleur : corps, o = OPACITE[x.ton];
         if (!("pts" in x)) return <circle key={i} cx={x.c[0]} cy={x.c[1]} r={x.r} fill={x.ep ? "none" : c} fillOpacity={o} stroke={x.ep ? c : "none"} strokeOpacity={o} strokeWidth={x.ep} />;
         const points = x.pts.map(([a, b]) => `${a.toFixed(1)},${b.toFixed(1)}`).join(" ");
         if (x.plein) return <polygon key={i} points={points} fill={c} fillOpacity={0.22} stroke={x.ep ? c : "none"} strokeWidth={x.ep} strokeLinejoin="round" />;
         return <polyline key={i} points={points} fill="none" stroke={c} strokeOpacity={o} strokeWidth={x.ep} strokeLinecap="round" strokeLinejoin="round" />;
       })}
-      <Chapeau formes={() => bonnetDeScene(formes)} />
+      <Chapeau formes={(s) => coiffeDeScene(s, formes)} />
     </svg>
   );
 }

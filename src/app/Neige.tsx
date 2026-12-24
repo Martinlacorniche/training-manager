@@ -1,13 +1,15 @@
 "use client";
 // La neige de décembre sur la carte du jour (pendant web de App-Coach/components/accueil/Neige.tsx).
 import { useSyncExternalStore } from "react";
+import Feux from "./Feux";
 import { CHUTE, FLOCONS, saisonDuJour } from "./fetes";
 
 const rien = () => () => {};
 export default function Neige() {
   // La date du visiteur, pas celle de la construction du site.
-  const noel = useSyncExternalStore(rien, () => saisonDuJour() === "noel", () => false);
-  if (!noel) return null;
+  const saison = useSyncExternalStore(rien, () => saisonDuJour(), () => null);
+  if (saison === "nouvelan") return <Feux />;
+  if (!saison) return null;
   return (
     <span aria-hidden className="pointer-events-none absolute inset-0 block overflow-hidden rounded-[26px]">
       <style>{`@keyframes neige{to{transform:translateY(50%)}}@media (prefers-reduced-motion:reduce){.neige{animation:none!important}}`}</style>

@@ -129,7 +129,13 @@
       const ans = [...new Set(pins.map((p) => p.annee))].sort();
       if (ans.length > 1) {
         const leg = document.createElement("div"); leg.className = "annees";
-        leg.innerHTML = ans.map((a) => `<span><i style="background:${couleur(a)}"></i>${a}</span>`).join("");
+        // Jamais de innerHTML ici : les données viennent de l'adresse de la page, donc de n'importe qui.
+        for (const a of ans) {
+          const ligne = document.createElement("span"), rond = document.createElement("i");
+          rond.style.background = couleur(a);
+          ligne.append(rond, String(a));
+          leg.appendChild(ligne);
+        }
         document.body.appendChild(leg);
       }
 

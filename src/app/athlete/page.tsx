@@ -9,17 +9,14 @@ import { useRouter } from "next/navigation";
 import dayjs from "dayjs";
 import "dayjs/locale/fr";
 import isoWeek from "dayjs/plugin/isoWeek";
-import isBetween from "dayjs/plugin/isBetween"; // Correction: Ajout du plugin isBetween
 dayjs.locale("fr");
 dayjs.extend(isoWeek);
-dayjs.extend(isBetween); // Correction: Extension du plugin isBetween
 
 
 // Icons (Phosphor)
 import {
   PencilSimple, Trash, Plus, ChatCircleDots,
   CaretLeft, CaretRight,
-  ChartLineUp,
   Smiley, SmileySad, SmileyMeh, Notebook, WarningCircle, Question, X,
   ArrowsClockwise, LinkSimple, BabyCarriage, MagicWand, Watch as WatchIcone
 } from "@phosphor-icons/react";
@@ -29,7 +26,7 @@ import { DragDropContext, Droppable, Draggable, DropResult } from "@hello-pangea
 import { AnimatePresence, motion } from "framer-motion";
 import CarteCourse from "../CarteCourse";
 import { meteoDuJour, couleurWbgt, lectureChaleur, type MeteoJour, type ProfilChaleur } from "../meteoJour";
-import { chargeCourse, chargePrevue, chargeSeance } from "../charge";
+import { chargeCourse, chargeSeance } from "../charge";
 import CarteBebe from "../CarteBebe";
 import GrossesseRdv, { IconeGenre } from "../GrossesseRdv";
 import { rdvDuPlanning, maGrossesse, superposerAdaptees, adapter, ROSE, ROSE_FOND, heureCourte, type RdvGrossesse, type Adaptable } from "../grossesse";
@@ -83,7 +80,6 @@ const DETAILS_BILAN = [
   { cle: "jambes", label: "Jambes", bas: "fraîches", haut: "très lourdes" },
 ] as const;
 type DetailBilan = typeof DETAILS_BILAN[number]["cle"];
-type WeeklyThematicType = { user_id: string; week_start: string; thematic: string; }; // <<< AJOUTÉ
 
 // ---------- COMPONENTS ----------
 
@@ -746,143 +742,6 @@ const AbsenceCard = React.memo(function AbsenceCard({ a, onEdit }:{ a: AbsenceTy
   );
 });
 
-// ---------- CALENDRIER THÉMATIQUE (LECTURE SEULE)
-function AthleteThematicCalendar({ athleteId, onWeekClick }:{ athleteId: string; onWeekClick?: (week_start: string) => void; }) {
-    const [monthOffset, setMonthOffset] = useState(0);
-    const [thematics, setThematics] = useState<WeeklyThematicType[]>([]);
-    const [races, setRaces] = useState<AbsenceType[]>([]);
-    const [sessions, setSessions] = useState<SessionType[]>([]);
-
-    const [loading, setLoading] = useState(false);
-
-    const currentMonth = useMemo(() => dayjs().add(monthOffset, "month").startOf("month"), [monthOffset]);
-    const calendarStart = useMemo(() => currentMonth.startOf("week"), [currentMonth]);
-    const numWeeks = useMemo(() => {
-        const end = currentMonth.endOf("month").endOf("week");
-        return end.diff(calendarStart, 'week') + 1;
-    }, [currentMonth, calendarStart]);
-    const weeks = useMemo(() => Array.from({ length: numWeeks }, (_, i) => calendarStart.add(i, "week")), [numWeeks, calendarStart]);
-    const weeksKeys = useMemo(() => weeks.map(w => w.startOf("isoWeek").format("YYYY-MM-DD")), [weeks]);
-
-    // Charger les données
-    useEffect(() => {
-        if (!athleteId) return;
-        const monthStart = calendarStart.format("YYYY-MM-DD");
-        const monthEnd = calendarStart.add(numWeeks, "week").add(6, "day").format("YYYY-MM-DD");
-
-        setLoading(true);
-        Promise.all([
-            supabase.from("weekly_thematics").select("week_start, thematic").eq("user_id", athleteId).gte("week_start", monthStart).lte("week_start", monthEnd),
-            supabase.from("absences_competitions").select("date, name, type, duration_hour, rpe, status").eq("user_id", athleteId).eq("type", "competition").gte("date", monthStart).lte("date", monthEnd),
-            supabase.from("sessions").select("id, date, planned_hour, intensity, rpe, status").eq("user_id", athleteId).gte("date", monthStart).lte("date", monthEnd),
-        ]).then(async ([thematicsRes, racesRes, sessionsRes]) => {
-            // Filtrage des entrées nulles
-            setThematics((thematicsRes.data?.filter(t => t) || []) as WeeklyThematicType[]);
-            setRaces((racesRes.data || []) as AbsenceType[]);
-            // Grossesse (15/10/2026) : SA version (durée, intensité) superposée.
-            const ss = (sessionsRes.data || []) as SessionType[];
-            setSessions(await superposerAdaptees(ss).catch(() => ss));
-            setLoading(false);
-        }).catch(err => {
-            console.error("Erreur chargement calendrier thématique:", err);
-            setLoading(false);
-        });
-    }, [athleteId, calendarStart, numWeeks]);
-
-    // Calculer la charge par semaine (IC et Heures).
-    // Une seule charge partout (charge.ts) : le réel pour le fait, une estimation pour ce qui reste à venir.
-    const weeklyMetrics = useMemo(() => {
-        const metrics: Record<string, { load: number, hours: number }> = {};
-        for(const key of weeksKeys) metrics[key] = { load: 0, hours: 0 };
-
-        sessions.forEach(s => {
-            const weekStart = dayjs(s.date).startOf('isoWeek').format("YYYY-MM-DD");
-            if (metrics[weekStart]) {
-                metrics[weekStart].hours += s.planned_hour || 0;
-                // Réel pour le fait ; prévu (estimé) seulement pour ce qui reste à venir.
-                metrics[weekStart].load += s.status === "valide" ? chargeSeance(s) : s.date >= dayjs().format("YYYY-MM-DD") ? chargePrevue(s) : 0;
-            }
-        });
-        races.forEach(r => {
-            const weekStart = dayjs(r.date).startOf('isoWeek').format("YYYY-MM-DD");
-            if (metrics[weekStart] && r.duration_hour) {
-                metrics[weekStart].hours += r.duration_hour;
-                metrics[weekStart].load += chargeCourse(r);
-            }
-        });
-        return metrics;
-    }, [sessions, races, weeksKeys]);
-
-    const getThematic = useCallback((week_start: string) => {
-        return thematics.find(t => t.week_start === week_start)?.thematic || "";
-    }, [thematics]);
-
-    const getRace = useCallback((week_start: string) => {
-        const weekEnd = dayjs(week_start).add(6, 'day').format('YYYY-MM-DD');
-        return races.find(r => dayjs(r.date).isBetween(dayjs(week_start).subtract(1, 'day'), dayjs(weekEnd).add(1, 'day'), 'day')) || null;
-    }, [races]);
-
-    const isCurrentWeek = (week_start: string) => dayjs(week_start).isSame(dayjs(), 'week');
-
-    return (
-        <div className="rounded-2xl bg-white p-4 border border-slate-200 shadow-sm mb-4">
-            <div className="flex items-center justify-between mb-4">
-                <h3 className="text-lg font-semibold text-slate-800 flex items-center gap-2"><ChartLineUp size={20} className="text-blue-600"/> Mon Plan Général</h3>
-                <div className="flex items-center bg-slate-100 rounded-full p-1 gap-2 border border-slate-200">
-                    <button onClick={() => setMonthOffset(m => m - 1)} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretLeft size={18}/></button>
-                    <div className="text-sm font-bold text-slate-700 w-32 text-center">{currentMonth.format("MMMM YYYY").toUpperCase()}</div>
-                    <button onClick={() => setMonthOffset(m => m + 1)} className="p-1.5 rounded-full hover:bg-white hover:shadow-sm transition"><CaretRight size={18}/></button>
-                </div>
-            </div>
-
-            {loading ? (
-                <div className="text-slate-400 text-sm italic py-4 text-center">Chargement...</div>
-            ) : (
-                <div className="grid grid-cols-7 gap-2">
-                    {weeksKeys.map((week_start) => {
-                        const thematic = getThematic(week_start);
-                        const race = getRace(week_start);
-                        const isCurrent = isCurrentWeek(week_start);
-                        const metrics = weeklyMetrics[week_start];
-                        const displayRaceName = race?.name;
-                        
-                        let baseClasses = 'bg-slate-50 border-slate-200';
-                        let textClasses = 'text-slate-500';
-                        if (isCurrent) { baseClasses = 'bg-blue-100 border-blue-400 shadow-md'; textClasses = 'text-blue-800'; }
-                        else if (thematic) { baseClasses = 'bg-emerald-50 border-emerald-200'; textClasses = 'text-emerald-800'; }
-                        else if (displayRaceName) { baseClasses = 'bg-amber-50 border-amber-200'; textClasses = 'text-amber-800'; }
-
-
-                        return (
-                            <div key={week_start}
-                                onClick={() => onWeekClick?.(week_start)}
-                                className={`group relative flex flex-col justify-between h-20 p-2 rounded-lg transition-all border ${baseClasses} ${onWeekClick ? "cursor-pointer hover:shadow-md hover:brightness-95" : "cursor-default"}`}>
-                                
-                                <div className={`text-xs font-bold ${textClasses}`}>
-                                    S{dayjs(week_start).isoWeek()}
-                                </div>
-
-                                <div className={`text-[11px] font-medium leading-tight mt-0.5 truncate ${textClasses}`}>
-                                    {thematic || displayRaceName || "—"} 
-                                </div>
-                                
-                                {/* AFFICHAGE DE L'INDICE DE CHARGE (IC) & HEURES */}
-                                {metrics && metrics.hours > 0 && (
-                                    <div className={`mt-0.5 flex justify-between text-[10px] font-semibold p-0.5 rounded-full ${isCurrent ? 'text-blue-900' : 'text-slate-600'} `}>
-                                        <span>{fmtTime(metrics.hours)}</span>
-                                    </div>
-                                )}
-
-                            </div>
-                        );
-                    })}
-                </div>
-            )}
-        </div>
-    );
-}
-
-
 // ---------- Athlete Metrics (VMA / FTP)
 function paceFromKmh(kmh: number) {
   if (!kmh || kmh <= 0) return "—";
@@ -1417,19 +1276,6 @@ function AthletePage() {
             </div>
           )}
           </>)}
-
-          <div className="mt-5">
-          {athlete && (
-            <AthleteThematicCalendar
-              key={refreshTick}
-              athleteId={athlete.id_auth}
-              onWeekClick={(week_start) => {
-                const offset = dayjs(week_start).startOf("isoWeek").diff(dayjs().startOf("isoWeek"), "week");
-                setWeekOffset(offset);
-              }}
-            />
-          )}
-          </div>
         </section>
 
         {/* La semaine d'abord (05/11) ; ces cartes en dessous, à gauche sur très grand écran. */}

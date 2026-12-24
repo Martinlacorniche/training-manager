@@ -41,3 +41,9 @@
   to = "https://ihigmlpgliasczlvxttd.supabase.co/functions/v1/mcp/:splat"
   status = 200
   force = true
+# La carte du voyage est servie telle quelle, sans passer par Next : même protection (24/12/2026).
+[[headers]]
+  for = "/carte-voyage.html"
+  [headers.values]
+    Content-Security-Policy = "frame-ancestors 'self'"
+    X-Content-Type-Options = "nosniff"

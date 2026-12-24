@@ -4,7 +4,7 @@ import { ProfilPhysique } from "../../ProfilPhysique";
 import { ReglagesGrossesse } from "../../ReglagesGrossesse";
 import { useRouter } from "next/navigation";
 import { supabase } from "@/lib/supabaseClient";
-import { Watch, Robot, UserCircleGear } from "@phosphor-icons/react";
+import { Heart, Watch, Robot, UserCircleGear } from "@phosphor-icons/react";
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL as string;
 // Le connecteur passe par notre domaine (relais Netlify, Site-Coach/netlify.toml) :
@@ -19,7 +19,7 @@ const LIEN_MCP = "https://ngsportcoaching.com/mcp";
 type Bouton = { texte: string; valeur: string; genre?: "annuler" | "danger" | "principal" };
 type Dialogue = { titre: string; texte: string[]; boutons: Bouton[]; couleur: string; resolve: (v: string | null) => void };
 
-type Moi = { id_auth: string; coach_id: string | null; strava_athlete_id: string | number | null; partage_etat_coach: boolean | null; partage_informe_le: string | null; consentement_ia_le: string | null; suunto_relie_le: string | null };
+type Moi = { id_auth: string; coach_id: string | null; partner_id: string | null; duo_code: string | null; strava_athlete_id: string | number | null; partage_etat_coach: boolean | null; partage_informe_le: string | null; consentement_ia_le: string | null; suunto_relie_le: string | null };
 
 function Reglages() {
   const router = useRouter();
@@ -47,7 +47,7 @@ function Reglages() {
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { router.push("/login"); return; }
     const [{ data: u }, { data: secret }, { data: m }] = await Promise.all([
-      supabase.from("users").select("id_auth, coach_id, strava_athlete_id:strava_athlete_id::text, partage_etat_coach, partage_informe_le, consentement_ia_le, suunto_relie_le").eq("id_auth", session.user.id).single(),
+      supabase.from("users").select("id_auth, coach_id, partner_id, duo_code, strava_athlete_id:strava_athlete_id::text, partage_etat_coach, partage_informe_le, consentement_ia_le, suunto_relie_le").eq("id_auth", session.user.id).single(),
       supabase.rpc("intervals_est_connecte"),
       supabase.rpc("mcp_token_status"),
     ]);
@@ -170,6 +170,44 @@ function Reglages() {
     setMessage(icuZ?.envoye ? "Zones enregistrées et envoyées à intervals.icu : tes séances viseront ces pulsations." : "Zones enregistrées.");
   }
 
+  // Rejoindre son coach et son duo, supprimer son compte (24/12/2026) : comme dans l'app.
+  const [codeCoach, setCodeCoach] = useState("");
+  const [codeDuo, setCodeDuo] = useState("");
+  async function rejoindreCoach() {
+    if (!moi) return;
+    const { data, error } = await supabase.rpc("coach_par_code", { p_code: codeCoach.trim() });
+    if (error || !data) { setMessage(error ? "Ça n'a pas marché, réessaie dans un instant." : "Ce code ne correspond à aucun coach. Vérifie-le avec lui."); return; }
+    const { error: lien } = await supabase.from("users").update({ coach_id: data }).eq("id_auth", moi.id_auth);
+    setMessage(lien ? "Ça n'a pas marché, réessaie dans un instant." : "Ton coach est relié à ton compte.");
+    setCodeCoach("");
+    await charger();
+  }
+  async function codeDuoNeuf() {
+    const { error } = await supabase.rpc("nouveau_code_duo");
+    if (error) { setMessage("Le code n'a pas pu être créé, réessaie."); return; }
+    await charger();
+  }
+  async function lierDuo() {
+    const { error } = await supabase.rpc("lier_duo", { p_code: codeDuo.trim() });
+    if (error) { setMessage(error.message); return; }
+    setCodeDuo(""); setMessage("Votre duo est créé.");
+    await charger();
+  }
+  async function quitterDuo() {
+    if (!moi?.partner_id || !(await confirmer("Quitter ton duo ?", ["Vous ne verrez plus vos programmes."], "Quitter", "danger", "rose"))) return;
+    const { error } = await supabase.rpc("unlink_duo", { my_id: moi.id_auth, partner_id: moi.partner_id });
+    if (error) { setMessage("Ça n'a pas marché, réessaie."); return; }
+    await charger();
+  }
+  async function supprimerCompte() {
+    if (!(await confirmer("Supprimer ton compte ?", ["Tes séances, tes sorties et tes réglages seront effacés pour toujours."], "Supprimer", "danger", "rose"))) return;
+    if (!(await confirmer("Tu es sûr ?", ["On ne pourra pas revenir en arrière."], "Oui, tout effacer", "danger", "rose"))) return;
+    const { data, error } = await supabase.functions.invoke("supprimer-compte", { body: { confirmer: "SUPPRIMER" } });
+    if (error || data?.status !== "supprime") { setMessage("Pas supprimé. Vérifie ta connexion et réessaie."); return; }
+    await supabase.auth.signOut({ scope: "local" });
+    router.push("/login");
+  }
+
   const coache = !!moi?.coach_id && moi.coach_id !== moi.id_auth;
   const carte = "bg-white rounded-2xl border border-slate-200 p-5 space-y-3";
 
@@ -246,7 +284,11 @@ function Reglages() {
                 intervals.icu relaie tes séances vers Garmin, COROS, Suunto, Wahoo ou Zwift, et rapporte à l&apos;app ce que mesure ta montre (dynamique de course, VFC, sommeil).
               </p>
               <a href="https://intervals.icu/settings" target="_blank" rel="noreferrer" className="text-sm font-semibold text-blue-600 hover:underline">Ouvrir mes réglages intervals.icu</a>
-              <p className="text-xs text-slate-500">Dans « Developer Settings », copie ta clé API et colle-la ici.</p>
+              <ol className="list-decimal pl-5 text-sm text-slate-600 space-y-0.5">
+                <li>Crée ton compte intervals.icu (gratuit) et relie-y ta montre.</li>
+                <li>Ouvre tes réglages et descends jusqu&apos;à « Developer Settings ».</li>
+                <li>Copie la clé (« API Key ») et colle-la ici.</li>
+              </ol>
               <div className="flex gap-2">
                 <input type="password" value={cle} onChange={(e) => setCle(e.target.value)} placeholder="Clé API"
                   className="flex-1 rounded-lg border border-slate-200 p-2 text-sm outline-none focus:ring-2 focus:ring-blue-200" />
@@ -256,6 +298,36 @@ function Reglages() {
             </div>
           )}
         </section>
+
+        {moi && !coache && (
+          <section className={carte}>
+            <h2 className="flex items-center gap-2 font-bold text-slate-800"><UserCircleGear size={20} className="text-blue-600" /> Rejoindre un coach</h2>
+            <div className="flex gap-2">
+              <input value={codeCoach} onChange={(e) => setCodeCoach(e.target.value)} placeholder="Son code" className="flex-1 min-w-0 rounded-lg border border-slate-200 p-2 text-sm" />
+              <button disabled={codeCoach.trim().length < 5} onClick={rejoindreCoach} className="px-4 rounded-lg bg-slate-900 text-white text-sm font-bold disabled:opacity-40">Rejoindre</button>
+            </div>
+          </section>
+        )}
+
+        {moi && (
+          <section className={carte}>
+            <h2 className="flex items-center gap-2 font-bold text-slate-800"><Heart size={20} className="text-rose-500" /> Mon duo</h2>
+            {moi.partner_id ? (
+              <button onClick={quitterDuo} className="text-sm font-bold text-rose-600 hover:underline">Quitter mon duo</button>
+            ) : (
+              <>
+                <div className="flex items-center justify-between text-sm text-slate-600">
+                  <span>Ton code : <b className="text-blue-600">{moi.duo_code ?? "aucun"}</b></span>
+                  {!moi.duo_code && <button onClick={codeDuoNeuf} className="font-bold text-blue-600 hover:underline">Créer mon code</button>}
+                </div>
+                <div className="flex gap-2">
+                  <input value={codeDuo} onChange={(e) => setCodeDuo(e.target.value)} placeholder="Son code" className="flex-1 min-w-0 rounded-lg border border-slate-200 p-2 text-sm" />
+                  <button disabled={!codeDuo.trim()} onClick={lierDuo} className="px-4 rounded-lg bg-slate-900 text-white text-sm font-bold disabled:opacity-40">Relier</button>
+                </div>
+              </>
+            )}
+          </section>
+        )}
 
         {coache && icu && moi && (
           <section className={carte}>
@@ -295,6 +367,7 @@ function Reglages() {
           </div>
         </section>
       </div>
+      {moi && <button onClick={supprimerCompte} className="text-sm font-bold text-slate-400 hover:text-rose-600">Supprimer mon compte</button>}
 
       {dialogue && (
         <div className="fixed inset-0 z-50 grid place-items-center p-4" onClick={() => repondre(null)}>

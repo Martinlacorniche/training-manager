@@ -69,7 +69,7 @@ export default function Home() {
   }
 
   return (
-    <main className={`min-h-screen text-slate-800 bg-cover bg-center bg-fixed`} style={{ backgroundImage: "url('/background.png')" }}>
+    <main className={`min-h-screen text-slate-800 bg-cover bg-center bg-fixed`} style={{ backgroundImage: "url('/background.webp')" }}>
 
       {/* ── HEADER ── */}
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/90 backdrop-blur-md shadow-sm">

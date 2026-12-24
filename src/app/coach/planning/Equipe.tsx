@@ -142,7 +142,7 @@ export default function Equipe() {
               {athletes.map((a) => {
                 const siennes = seances.filter((s) => s.user_id === a.id_auth);
                 const fait = siennes.filter((s) => s.status === "valide").reduce((t, s) => t + (s.planned_hour ?? 0), 0);
-                const prevu = siennes.reduce((t, s) => t + (s.planned_hour ?? 0), 0);
+                const prevu = siennes.reduce((t, s) => t + (s.prescribed_hour ?? s.planned_hour ?? 0), 0);
                 const g = etats.get(a.id_auth)?.find((e) => e.domaine === "global");
                 return (
                   <React.Fragment key={a.id_auth}>

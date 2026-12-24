@@ -30,7 +30,7 @@ import { copierSemaine, dupliquerSeance, type Copie } from "../copie";
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type Seance = Record<string, any> & {
   id: string; user_id: string; date: string; status?: string | null; rpe?: number | null;
-  athlete_comment?: string | null; intensity?: string | null; planned_hour?: number | null;
+  athlete_comment?: string | null; intensity?: string | null; planned_hour?: number | null; prescribed_hour?: number | null;
 };
 
 export type Vue =
@@ -147,26 +147,32 @@ function Modifier({ s, jours, onChange, onDupliquer, onSupprimer, onFermer }: {
   const texteOuverture = useRef(s.planned_inter ?? "");
   const minuteur = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dernier = useRef(s);
-  useEffect(() => { setF(s); dernier.current = s; texteOuverture.current = s.planned_inter ?? ""; setAutreDuree(""); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Ce qui attend encore d'être écrit : envoyé tout de suite si on ferme ou change de séance (24/12/2026).
+  const aEcrire = useRef<(() => void) | null>(null);
+  const vider = () => { if (minuteur.current) clearTimeout(minuteur.current); const f = aEcrire.current; aEcrire.current = null; f?.(); };
+  useEffect(() => { vider(); setF(s); setEtat(""); dernier.current = s; texteOuverture.current = s.planned_inter ?? ""; setAutreDuree(""); }, [s.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function changer(p: Partial<Seance>) {
     const n = { ...f, ...p };
     setF(n);
     setEtat("en_cours");
     if (minuteur.current) clearTimeout(minuteur.current);
-    minuteur.current = setTimeout(async () => {
+    const id = s.id;
+    aEcrire.current = async () => {
       const avant = dernier.current;
-      const maj: Record<string, unknown> = { sport: n.sport, title: n.title, date: n.date, planned_hour: n.planned_hour, intensity: n.intensity, planned_inter: n.planned_inter };
+      const maj: Record<string, unknown> = { sport: n.sport, title: n.title, date: n.date, intensity: n.intensity, planned_inter: n.planned_inter };
+      // La durée seulement si le coach l'a changée (la sortie a pu arriver entre-temps), et la durée prévue avec.
+      if ((avant.planned_hour ?? null) !== (n.planned_hour ?? null)) { maj.planned_hour = n.planned_hour; maj.prescribed_hour = n.planned_hour; }
       // Consignes modifiées : le chrono généré ne correspond plus (même règle que l'app coach).
       if (avant.timer_sequence && (avant.planned_inter || "") !== (n.planned_inter || "")) maj.timer_sequence = null;
-      const { data, error } = await supabase.from("sessions").update(maj).eq("id", s.id).select().single();
-      if (error || !data) { setEtat("erreur"); return; }
-      dernier.current = data as Seance;
-      setEtat("ok");
+      const { data, error } = await supabase.from("sessions").update(maj).eq("id", id).select().single();
+      if (error || !data) { if (dernier.current.id === id) setEtat("erreur"); return; }
+      if (dernier.current.id === id) { dernier.current = data as Seance; setEtat("ok"); }
       onChange(data as Seance);
-    }, 600);
+    };
+    minuteur.current = setTimeout(vider, 600);
   }
-  useEffect(() => () => { if (minuteur.current) clearTimeout(minuteur.current); }, []);
+  useEffect(() => () => vider(), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const auj = dayjs().format("YYYY-MM-DD");
   const e = ETAT[etatSeance(f, auj)];
@@ -272,7 +278,8 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
   // L'effort est jugé par la même lecture que la page d'analyse (puissance, cardio ou allure) :
   // le verdict ne la contredit jamais. Rien tant que les courbes ne sont pas chargées.
   const reperes = useReperes(s.user_id);
-  const verdict = s.status === "valide" && courbes !== undefined && reperes.pret ? verdictSeance(s, lectureDeSeance(s, courbes, reperes.vma, reperes.ftp)) : null;
+  const lecture = s.status === "valide" && courbes !== undefined && reperes.pret ? lectureDeSeance(s, courbes, reperes.vma, reperes.ftp) : null;
+  const verdict = lecture ? verdictSeance(s, lecture) : null;
   const aDessin = !!s.workout_text && lireDessin(s.workout_text).length >= 2;
   const long = (s.planned_inter ?? "").length > 220;
   return (
@@ -284,7 +291,7 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
         <h2 className="text-[22px] font-extrabold leading-tight">{s.title || SPORT_NOM[s.sport] || "Séance"}</h2>
         <div className="flex items-center gap-2 mt-1.5 text-xs font-bold">
           <span className="rounded-full px-2.5 py-1" style={{ background: e.fond, color: e.couleur }}>{e.nom}</span>
-          {s.planned_hour ? <span className="text-slate-500">prévue {duree(s.planned_hour)}</span> : null}
+          {(s.prescribed_hour ?? s.planned_hour) ? <span className="text-slate-500">prévue {duree(s.prescribed_hour ?? s.planned_hour)}</span> : null}
         </div>
       </div>
       {coupDOeil && (
@@ -323,8 +330,9 @@ function Lire({ s, onDupliquer, onFermer }: { s: Seance; onDupliquer: () => void
         </section>
       )}
       {s.test && <ResultatTest sessionId={s.id} protocole={s.test} texte={s.planned_inter} faite={s.status === "valide"} />}
-      <DemandeVsFait data={s} coachView />
-      {s.status === "valide" && courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date} coach dejaLa={!!courbes} />}
+      {/* Un seul jugement : ce bloc ne sert que si le verdict du haut n'a rien à dire. */}
+      {!verdict && <DemandeVsFait data={s} coachView />}
+      {s.status === "valide" && courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} typeLu={lecture?.type ?? null} date={s.date} coach dejaLa={!!courbes} />}
       <div className="flex gap-2">
         <button onClick={onDupliquer} className="flex-1 h-11 rounded-xl border border-slate-200 text-sm font-extrabold text-slate-800 hover:bg-slate-50 flex items-center justify-center gap-1.5"><Copy size={16} weight="bold" />Dupliquer</button>
         <Link href={`/seance/${s.id}`} className="flex-1 h-11 rounded-xl bg-slate-900 text-sm font-extrabold text-white hover:bg-slate-800 flex items-center justify-center gap-1.5">

@@ -131,7 +131,7 @@ function Accueil() {
     }
     for (const b of bilans) {
       if (b.user_id === moi?.id) continue;
-      const bouts = [b.douleur ? `Douleur${b.douleur_zone ? ` : ${b.douleur_zone}` : ""}` : "", (b.fatigue ?? 0) >= 4 ? `Fatigue ${b.fatigue}/5` : "", (b.sommeil ?? 9) <= 2 && b.sommeil != null ? `Sommeil ${b.sommeil}/5` : ""].filter(Boolean);
+      const bouts = [b.douleur ? `Douleur${b.douleur_zone ? ` : ${b.douleur_zone}` : ""}` : "", (b.fatigue ?? 0) >= 4 ? `Fatigue ${b.fatigue}/5` : "", (b.sommeil ?? 0) >= 4 ? "Dort mal" : ""].filter(Boolean);
       if (bouts.length) out.push({ cle: b.id, uid: b.user_id, titre: `${nom(b.user_id)} · bilan de la semaine`, texte: bouts.join(", "), ton: b.douleur ? "rouge" : "ambre", href: lien(b.user_id, b.week_start) });
     }
     for (const a of autres) {

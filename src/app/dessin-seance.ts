@@ -50,6 +50,8 @@ const DISTANCE = /^(\d+(?:[.,]\d+)?)(mtr|km)$/;
 const ALLURE = /(\d{1,2}):(\d{2})\/km/;
 const ALLURE_DEFAUT = 360;   // s/km quand une distance n'a aucune allure : 6:00/km
 
+// « 5:20-5:00/km » : la première allure n'a pas son « /km », elle était oubliée (24/12/2026).
+const allureComplete = (l: string) => l.replace(/(\d{1,2}:\d{2})(?=\s*-\s*\d{1,2}:\d{2}\s*\/km)/g, "$1/km");
 const secondesAllure = (a: string) => { const m = ALLURE.exec(a); return m ? Number(m[1]) * 60 + Number(m[2]) : null; };
 
 // Effort lu dans la ligne : % (puissance/seuil) ou zone ; null si rien de tel.
@@ -125,13 +127,13 @@ export function lireDessin(texte: string | null | undefined, ftp?: number | null
     const l = brute.trim();
     if (!l) { cour = null; continue; }
     if (!l.startsWith("-")) {
-      const r = /(\d+)x\s*$/i.exec(l);
+      const r = /(\d+)\s*[x×]\s*$/i.exec(l);
       cour = { titre: l, fois: r ? Number(r[1]) : 1, lignes: [] };
       sections.push(cour);
       continue;
     }
     if (!cour) { cour = { titre: "", fois: 1, lignes: [] }; sections.push(cour); }
-    cour.lignes.push({ section: cour.titre, fois: cour.fois, jeton: "", ligne: l.slice(1).trim() });
+    cour.lignes.push({ section: cour.titre, fois: cour.fois, jeton: "", ligne: allureComplete(l.slice(1).trim()) });
   }
   const pleines = sections.filter((s) => s.lignes.length);
   if (!pleines.length) return [];

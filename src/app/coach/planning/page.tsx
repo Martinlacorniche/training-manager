@@ -93,7 +93,13 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
     viergeId.current = null;
     const s = seancesRef.current.find((x) => x.id === id);
     if (s && !s.title && !s.planned_inter && !s.planned_hour) {
-      supabase.from("sessions").delete().eq("id", id).then(() => setSeances((l) => l.filter((x) => x.id !== id)));
+      // Un titre tapé juste avant de fermer est peut-être encore en route : on relit avant d'effacer.
+      setTimeout(async () => {
+        const { data: d } = await supabase.from("sessions").select("title, planned_inter, planned_hour").eq("id", id).maybeSingle();
+        if (!d || d.title || d.planned_inter || d.planned_hour) return;
+        await supabase.from("sessions").delete().eq("id", id);
+        setSeances((l) => l.filter((x) => x.id !== id));
+      }, 1500);
     }
   }, [vue]);
   const setVue = useCallback((v: Vue) => setVueBrute(v), []);
@@ -142,7 +148,7 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
       const debut = dayjs(lundi).subtract(3, "week").format("YYYY-MM-DD");
       const fin = dayjs(lundi).add(5, "week").subtract(1, "day").format("YYYY-MM-DD");
       const [s, t, c, prochaine, r] = await Promise.all([
-        supabase.from("sessions").select("date, planned_hour, status").eq("user_id", athleteId).gte("date", debut).lte("date", fin),
+        supabase.from("sessions").select("date, planned_hour, prescribed_hour, status").eq("user_id", athleteId).gte("date", debut).lte("date", fin),
         supabase.from("weekly_thematics").select("week_start, thematic").eq("user_id", athleteId).gte("week_start", debut).lte("week_start", fin),
         supabase.from("absences_competitions").select("date, name").eq("user_id", athleteId).eq("type", "competition").gte("date", debut).lte("date", fin),
         supabase.from("absences_competitions").select("date, name").eq("user_id", athleteId).eq("type", "competition").gte("date", dayjs().format("YYYY-MM-DD")).order("date").limit(1),
@@ -151,10 +157,10 @@ function Planning({ athleteDemande }: { athleteDemande: string | null }) {
       if (annule) return;
       setBandes(Array.from({ length: 8 }, (_, i) => {
         const l = dayjs(debut).add(i, "week"), lf = l.add(6, "day").format("YYYY-MM-DD"), ls = l.format("YYYY-MM-DD");
-        const dans = ((s.data ?? []) as { date: string; planned_hour: number | null; status: string | null }[]).filter((x) => x.date >= ls && x.date <= lf);
+        const dans = ((s.data ?? []) as { date: string; planned_hour: number | null; prescribed_hour: number | null; status: string | null }[]).filter((x) => x.date >= ls && x.date <= lf);
         return {
           lundi: ls,
-          prevu: dans.reduce((a, x) => a + (x.planned_hour ?? 0), 0),
+          prevu: dans.reduce((a, x) => a + (x.prescribed_hour ?? x.planned_hour ?? 0), 0),
           fait: dans.filter((x) => x.status === "valide").reduce((a, x) => a + (x.planned_hour ?? 0), 0),
           theme: ((t.data ?? []) as { week_start: string; thematic: string }[]).find((x) => x.week_start === ls)?.thematic ?? null,
           course: ((c.data ?? []) as { date: string; name: string | null }[]).find((x) => x.date >= ls && x.date <= lf)?.name ?? null,

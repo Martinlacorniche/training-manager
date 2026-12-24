@@ -9,7 +9,7 @@ import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, du
 import type { Seance } from "./Panneau";
 
 // « Footing 1h facile » → une séance : le sport, la durée et l'intensité se lisent dans le texte.
-export function lireSaisie(t: string): { sport: string; title: string; planned_hour: number | null; intensity: string } {
+export function lireSaisie(t: string): { sport: string; title: string; planned_hour: number | null; prescribed_hour: number | null; intensity: string } {
   const b = t.toLowerCase();
   const sport = /v[ée]lo|home|ht\b|route|vtt|gravel/.test(b) ? "Vélo"
     : /nat|piscine|crawl|swim/.test(b) ? "Natation"
@@ -22,7 +22,7 @@ export function lireSaisie(t: string): { sport: string; title: string; planned_h
   const h = m ? lireDuree(m[1].replace(/mn/, "min")) : null;
   const intensity = /facile|ef\b|tranquille|r[ée]cup|endurance|z1|z2|balade/.test(b) ? "basse"
     : /vma|fractionn|seuil|intense|dur\b|sprint|test|côtes|cotes|\d+\s?[x×]/.test(b) ? "haute" : "moyenne";
-  return { sport, title: t.trim(), planned_hour: h, intensity };
+  return { sport, title: t.trim(), planned_hour: h, prescribed_hour: h, intensity };
 }
 
 export function CarteSeance({ s, ouverte, onOuvrir, vu }: { s: Seance; ouverte: boolean; onOuvrir: () => void; vu: boolean }) {

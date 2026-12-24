@@ -36,7 +36,10 @@ function Carte({ titre, children }: { titre: string; children: React.ReactNode }
 
 // dejaLa : la sortie est déjà là sans activité de montre (home-trainer de l'app ou du site,
 // courbes dans session_streams) : ni « pas encore arrivée », ni bouton pour la chercher (09/12/2026).
-export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false, dejaLa = false }: { sessionId: string; sport: string; rpe: number | null; date?: string | null; coach?: boolean; dejaLa?: boolean }) {
+// Même intensité de référence que l'app : celle du type de séance lu, pas celle cochée au plan (24/12/2026).
+const INTENSITE_DU_TYPE: Record<string, string> = { recup: "basse", endurance: "basse", sortie_longue: "basse", tempo: "moyenne", seuil: "haute", vma: "haute" };
+
+export default function SuiviSeance({ sessionId, sport, rpe, typeLu, date, coach = false, dejaLa = false }: { sessionId: string; sport: string; rpe: number | null; typeLu?: string | null; date?: string | null; coach?: boolean; dejaLa?: boolean }) {
   const [recharge, setRecharge] = useState(0);
   const [cherche, setCherche] = useState<"non" | "en_cours" | "rien">("non");
   const [act, setAct] = useState<any | null>(null);
@@ -50,7 +53,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
     (async () => {
       const [{ data: a }, { data: r }] = await Promise.all([
         supabase.from("activites").select("id, user_id, source, appareil, competition_id").eq("session_id", sessionId).maybeSingle(),
-        supabase.rpc("rpe_attendu", { p_session: sessionId }),
+        supabase.rpc("rpe_attendu", { p_session: sessionId, p_intensite: (typeLu && INTENSITE_DU_TYPE[typeLu]) || null }),
       ]);
       setAct(a ?? null);
       const ra = Array.isArray(r) ? r[0] : r;
@@ -72,7 +75,7 @@ export default function SuiviSeance({ sessionId, sport, rpe, date, coach = false
       // Une série d'une poignée de secondes (bouton tour pressé en fin de sortie) n'apprend rien.
       setSeries((s ?? []).filter((l: any) => (l.duree_s ?? 0) >= 20));
     })();
-  }, [sessionId, sport, recharge]);
+  }, [sessionId, typeLu, sport, recharge]);
 
   // « Chercher ma sortie maintenant » (11/10, comme dans l'app) : sans attendre le passage des 10 min.
   const chercher = async () => {

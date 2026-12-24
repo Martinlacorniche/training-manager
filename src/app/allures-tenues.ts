@@ -25,7 +25,8 @@ export type AlluresTenues = {
 export const MARGE = 5;                   // s/km de tolérance de chaque côté de la plage
 const DUREE = /^(?:(\d+)h)?(?:(\d+)m(?!tr))?(?:(\d+)s)?$/;
 const DISTANCE = /^(\d+(?:[.,]\d+)?)(mtr|km)$/;
-const PLAGE = /(\d{1,2}):(\d{2})\/km(?:\s*-\s*(\d{1,2}):(\d{2})\/km)?\s*pace/i;
+// « 5:20/km-5:00/km Pace » ou « 5:20-5:00/km Pace »
+const PLAGE = /(\d{1,2}):(\d{2})(?:\s*\/km)?(?:\s*-\s*(\d{1,2}):(\d{2}))?\s*\/km\s*pace/i;
 
 export const mmss = (s: number) => { const r = Math.round(s); return `${Math.floor(r / 60)}:${String(r % 60).padStart(2, "0")}`; };
 
@@ -59,7 +60,7 @@ export function etapesCourse(texte: string | null | undefined): Etape[] | null {
   for (const brute of texte.split("\n")) {
     const l = brute.trim();
     if (!l) { fermer(); continue; }
-    if (!l.startsWith("-")) { fermer(); const r = /(\d+)x\s*$/i.exec(l); fois = r ? Number(r[1]) : 1; continue; }
+    if (!l.startsWith("-")) { fermer(); const r = /(\d+)\s*[x×]\s*$/i.exec(l); fois = r ? Number(r[1]) : 1; continue; }
     const e = lireEtape(l.slice(1).trim());
     if (!e) return null;
     bloc.push(e);

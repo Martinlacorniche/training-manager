@@ -74,29 +74,80 @@ export type ExerciceSalle = {
   kgEcrit: number | null;
   /** Récup entre les séries, en secondes. */
   recup: number;
+  /** Au poids du corps (18/12/2026 : releveurs du pied, équilibre) : pas de kilos, pas de petit test. */
+  sansCharge: boolean;
+  /** « 3 × 30" » : des secondes, pas des répétitions. */
+  secondes: boolean;
 };
 
-const LIGNE = /^\s*[-•]?\s*([^:]{2,80}?)\s*:\s*(\d{1,2})\s*[x×]\s*(\d{1,2})(?:\s*-\s*\d{1,2})?(.*)$/i;
+/** Un exercice au poids du corps, d'après son intitulé et sa consigne. */
+export const auPoidsDuCorps = (texte: string) => /poids du corps|sans (machine|charge|poids)|au mur|pied nu|equilibre|gainage|planche/.test(sansAccent(texte));
+
+// « Nom : séries × répétitions, consigne ». La charge peut venir devant (« 80 kg, 4 × 5 ») ;
+// une fourchette (« 3-4 × 8-10 ») se lit par le bas.
+const KG = "\\d+(?:[.,]\\d+)?(?:\\s*-\\s*\\d+(?:[.,]\\d+)?)?\\s*kg";
+const LIGNE = new RegExp(`^\\s*[-•]?\\s*([^:]{2,80}?)\\s*:\\s*(${KG}\\s*[,;·-]?\\s*)?(\\d{1,2})(?:\\s*-\\s*\\d{1,2})?\\s*[x×]\\s*(\\d{1,3})(?:\\s*-\\s*\\d{1,3})?(.*)$`, "i");
+/** « 1'30 », « 2 min », « 45" », « 120 s » après le ×, en secondes ; null : ce sont des répétitions. */
+function dureeSerie(n: number, reste: string): number | null {
+  const min = reste.match(/^\s*(?:'(?!')|min(?:utes?)?\b|mn\b|min(?=\d))\s?(\d{2}(?!\d))?/i);
+  if (min) return n * 60 + Number(min[1] ?? 0);
+  return /^\s*("|''|s\b|sec)/i.test(reste) ? n : null;
+}
+
+/**
+ * La charge du premier essai d'un exercice jamais fait (15/12/2026) : douce, pour
+ * démarrer sans risque (avant : 0 kg, « 5 × 0 » incompris). Par famille de machine.
+ */
+export function chargeDouce(id: string): number {
+  const t = sansAccent(id);
+  if (/presse|hack/.test(t) && !/mollet/.test(t)) return 40;
+  if (/mollet/.test(t)) return 30;
+  if (/squat|souleve|hip-thrust|machine-fessiers|rowing|developpe|tirage|chest|smith/.test(t)) return 20;
+  if (/haltere|elevation|biceps|triceps|oiseau|frontale/.test(t)) return 5;
+  if (/curl|extension|abduct|adduct|machine|poulie|pec-deck/.test(t)) return 15;
+  return 10;
+}
+
+/**
+ * L'échauffement général écrit dans la séance (15/12/2026), avant le premier exercice :
+ * « Échauffement : 5' vélo ou rameur + 2 séries légères de chaque mouvement » → « 5' vélo ou rameur ».
+ * Les séries légères de chaque mouvement, l'app les propose déjà avant chaque exercice.
+ */
+export function echauffementGeneral(texte: string | null | undefined): string | null {
+  for (const ligne of (texte ?? "").split(/\r?\n/)) {
+    const m = ligne.match(/^\s*[-•]?\s*[ÉéEe]chauffement\s*:\s*(.+)$/);
+    if (!m) continue;
+    const general = m[1].split(/\s\+\s/)[0].trim();
+    if (general && !/serie|mouvement|exercice/i.test(sansAccent(general))) return general;
+  }
+  return null;
+}
 
 /** Lit les consignes de salle, une ligne par exercice (« Presse à cuisses : 4 × 5, lourd mais propre »). */
 export function lireSeanceSalle(texte: string | null | undefined): ExerciceSalle[] {
   if (!texte) return [];
   const out: ExerciceSalle[] = [];
   const recupGlobale = lireRecup(texte);
-  for (const ligne of texte.split(/\r?\n/)) {
+  for (const brute of texte.split(/\r?\n/)) {
+    const ligne = brute.replace(/[′’]/g, "'").replace(/[″”“]/g, '"');   // les guillemets du téléphone
     const m = ligne.match(LIGNE);
     if (!m) continue;
     const nom = m[1].trim();
     if (/^echauffement/.test(sansAccent(nom))) continue;
-    const series = Number(m[2]), reps = Number(m[3]), reste = m[4] ?? "";
-    const kg = reste.match(/(\d+(?:[.,]\d+)?)\s*kg/i);
+    const series = Number(m[3]), reste = m[5] ?? "";
+    const duree = dureeSerie(Number(m[4]), reste);
+    const reps = duree ?? Number(m[4]);
+    if (!series || !reps) continue;
+    const kg = `${m[2] ?? ""} ${reste}`.match(/(\d+(?:[.,]\d+)?)(?:\s*-\s*\d+(?:[.,]\d+)?)?\s*kg/i);
     const reserve = reserveDepuisTexte(reste, reps);
     out.push({
       nom, series, reps,
-      parJambe: /par\s+jambe|par\s+cote/i.test(sansAccent(reste)),
+      parJambe: /par\s+(jambe|cote|pied)/i.test(sansAccent(reste)),
       reserve,
       kgEcrit: kg ? Number(kg[1].replace(",", ".")) : null,
       recup: reserve <= 1 || reps <= 6 ? recupGlobale.lourd : recupGlobale.leger,
+      sansCharge: !kg && auPoidsDuCorps(`${nom} ${reste}`),
+      secondes: duree != null,
     });
   }
   return out;
@@ -134,6 +185,8 @@ export type SeanceSalle = {
   series: SerieFaite[];
   fcMoy: number | null;
   fcMax: number | null;
+  /** La courbe du cœur de la ceinture : un bpm moyen toutes les 5 s depuis le début (0 = pas de mesure). */
+  fc?: number[];
 };
 
 /** Nouvelle force par mouvement d'après les séries faites : seulement celles qui montent. */

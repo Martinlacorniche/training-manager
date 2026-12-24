@@ -35,40 +35,51 @@ function SignupForm() {
     setSuccess(null);
     setLoading(true);
 
+    // Le code du coach d'abord : faux, le compte était créé quand même (24/12/2026, comme l'app).
+    let coachId: string | null = null;
+    if (form.role === "athlete" && form.coachCode.trim()) {
+      const { data: c, error: souci } = await supabase.rpc("coach_par_code", { p_code: form.coachCode.trim() });
+      if (souci || !c) {
+        setError(souci ? "Pas de réseau ? Réessaie dans un instant." : "Ce code ne correspond à aucun coach. Vérifie-le avec lui.");
+        setLoading(false);
+        return;
+      }
+      coachId = c as string;
+    }
+
     const { data, error: signUpError } = await supabase.auth.signUp({
       email: form.email,
       password: form.password,
     });
 
     if (signUpError) {
-      setError("Erreur lors de l'inscription : " + signUpError.message);
+      setError(/already|registered/i.test(signUpError.message) ? "Tu as déjà un compte avec cet e-mail : connecte-toi."
+        : /password/i.test(signUpError.message) ? "Choisis un mot de passe plus long (6 caractères au moins)."
+        : /email/i.test(signUpError.message) ? "Vérifie ton adresse e-mail." : "Ça n'a pas marché, réessaie dans un instant.");
       setLoading(false);
       return;
     }
 
     const user = data.user;
-    if (!user) { setError("Utilisateur non trouvé après inscription."); setLoading(false); return; }
+    if (!user) { setError("Ça n'a pas marché, réessaie dans un instant."); setLoading(false); return; }
 
     await new Promise((resolve) => setTimeout(resolve, 1000));
 
-    await supabase.from("users").insert({
+    const { error: souciProfil } = await supabase.from("users").insert({
       id_auth: user.id,
       name: form.firstname + " " + form.lastname,
       email: form.email,
       role: form.role,
     });
 
-    if (form.role === "athlete" && form.coachCode) {
-      // Le code se résout côté base, sans exposer les comptes coach.
-      const { data: coachId } = await supabase.rpc("coach_par_code", { p_code: form.coachCode });
-
-      if (coachId) {
-        await supabase.from("users").update({ coach_id: coachId }).eq("id_auth", user.id);
-      } else {
-        setError("Code coach invalide.");
-        setLoading(false);
-        return;
-      }
+    if (souciProfil) {
+      setError(souciProfil.code === "23505" || souciProfil.code === "23503" ? "Tu as déjà un compte avec cet e-mail : connecte-toi." : "Ça n'a pas marché, réessaie dans un instant.");
+      setLoading(false);
+      return;
+    }
+    if (coachId) {
+      const { error: lien } = await supabase.from("users").update({ coach_id: coachId }).eq("id_auth", user.id);
+      if (lien) { setError("Ton compte est créé, mais pas relié à ton coach. Fais-le dans tes réglages."); setLoading(false); return; }
     }
 
     setLoading(false);
@@ -147,8 +158,8 @@ function SignupForm() {
             />
             {!isCoach && (
               <input
-                name="coachCode" placeholder="Code coach (5 chiffres)"
-                value={form.coachCode} onChange={handleChange} required
+                name="coachCode" placeholder="Code de ton coach (si tu en as un)"
+                value={form.coachCode} onChange={handleChange}
                 className="w-full bg-slate-50 border border-slate-200 text-slate-800 placeholder-slate-400 rounded-xl px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-blue-400/40 focus:border-blue-400 transition"
               />
             )}

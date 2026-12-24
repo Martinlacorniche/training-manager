@@ -4,7 +4,6 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from "react"
 import { supabase } from "@/lib/supabaseClient";
 import StravaSyncDialog from "../StravaSyncDialog";
 import StravaMetrics from "../StravaMetrics";
-import DemandeVsFait from "../DemandeVsFait";
 import PartageCoachInfo from "../PartageCoachInfo";
 import { useRouter } from "next/navigation";
 import dayjs from "dayjs";
@@ -37,6 +36,7 @@ import { rdvDuPlanning, maGrossesse, superposerAdaptees, adapter, ROSE, ROSE_FON
 import AdapterSeance from "../AdapterSeance";
 import DessinSeance, { useFtp } from "../DessinSeance";
 import Vignettes from "../Vignettes";
+import NouvelleSeance from "../NouvelleSeance";
 import { CarteDuJour, TuilesSemaine } from "../AccueilJour";
 import { lireDessin } from "../dessin-seance";
 import { ETAT, INTENSITE, IconeSport, SPORT_COULEUR, SPORT_NOM, alerteSeance, duree, etatSeance } from "../commun";
@@ -173,7 +173,7 @@ function WeeklyReviewModal({ open, onClose, weekStart, userId, initial, onSaved 
     return (
         <div className="fixed inset-0 z-50 grid place-items-center p-4">
             <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-            <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-xl p-6 space-y-4">
+            <div className="relative w-full max-w-sm max-h-[calc(100dvh-2rem)] overflow-y-auto bg-white rounded-2xl shadow-xl p-6 space-y-4">
                 <div className="text-center">
                     <h3 className="text-lg font-bold text-slate-800">Bilan Hebdomadaire</h3>
                     <p className="text-xs text-slate-500">Comment s'est passée ta semaine (hors sport) ?</p>
@@ -281,6 +281,13 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
     catch (e) { prevenir("Oups : " + (e as Error).message); }
   }
 
+  // Fermer avec une note ou un mot pas enregistrés : on demande d'abord (24/12/2026, comme l'app).
+  async function fermer() {
+    const change = rpe !== (initial!.rpe ?? null) || comment !== (initial!.athlete_comment || "");
+    if (change && !await demander("Fermer sans enregistrer ?\nCe que tu as noté sera perdu.", "Fermer", true)) return;
+    onClose();
+  }
+
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
@@ -312,8 +319,8 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
     <>
       {open && (
         <div className="fixed inset-0 z-50 grid place-items-center p-4">
-          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-          <form onSubmit={submit} className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl p-6 space-y-4">
+          <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={fermer} />
+          <form onSubmit={submit} className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl p-6 space-y-4">
             <h3 className="text-lg font-bold text-slate-800 flex items-center gap-2">
                 <span className="w-2 h-6 bg-emerald-500 rounded-full"/> Valider la séance
             </h3>
@@ -361,6 +368,10 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
                 <DessinSeance texte={initial.planned_inter || ""} workoutText={(initial as { workout_text?: string | null }).workout_text} ftp={ftpDessin} />
               </div>
             )}
+            {/* Pas de dessin (renfo, salle, texte libre) : les consignes telles quelles */}
+            {!isDone && !initial.adaptee && !!initial.planned_inter?.trim() && (!!initial.test || lireDessin((initial as { workout_text?: string | null }).workout_text).length < 2) && (
+              <p className="rounded-2xl border border-slate-200 bg-white p-4 text-sm leading-6 text-slate-700 whitespace-pre-line">{initial.planned_inter}</p>
+            )}
             {grossesse && !isDone && !initial.adaptee && !initial.test && (
               <div className="flex justify-center">
                 <button type="button" onClick={() => setAdapterOuvert(true)}
@@ -384,7 +395,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
                       RPE
                       <button type="button" onClick={()=>setShowRpeHelp(!showRpeHelp)} className="text-emerald-600 hover:bg-emerald-50 p-0.5 rounded"><Question size={16} weight="bold"/></button>
                   </label>
-                  <input type="number" min={1} max={10} value={rpe ?? ""} onChange={(e)=>setRpe(e.target.value ? Number(e.target.value) : null)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 bg-slate-50 focus:bg-white transition" placeholder="1–10"/>
+                  <input type="number" min={1} max={10} value={rpe ?? ""} onChange={(e)=>{ const n = e.target.value ? Number(e.target.value) : null; setRpe(n); if (n && !status) setStatus("valide"); }} className="mt-1 w-full rounded-lg border border-slate-200 p-2 bg-slate-50 focus:bg-white transition" placeholder="1–10"/>
                   
                   {/* POPUP AIDE RPE DANS LA MODALE */}
                   <RpeGuidePopover open={showRpeHelp} onClose={()=>setShowRpeHelp(false)} />
@@ -408,8 +419,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
               <textarea value={comment} onChange={(e)=>setComment(e.target.value)} className="mt-1 w-full rounded-lg border border-slate-200 p-2 min-h-[90px] bg-slate-50 focus:bg-white transition" placeholder="Sensations, douleurs..."/>
             </label>
 
-            {/* Demandé vs Fait (factuel) + Données Strava — si la séance vient de Strava */}
-            <DemandeVsFait data={initial} />
+            {/* Données Strava — si la séance vient de Strava */}
             <StravaMetrics data={initial} />
             {initial?.id && initial.status === "valide" && (
               <a href={`/seance/${initial.id}`} className="inline-block text-sm font-bold text-blue-600 hover:underline">Analyse détaillée →</a>
@@ -430,7 +440,7 @@ function ValidateModal({ open, onClose, onSaved, initial, stravaConnected, onSyn
             )}
 
             <div className="flex justify-end gap-3 pt-2">
-              <button type="button" onClick={onClose} className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium hover:bg-slate-50">Annuler</button>
+              <button type="button" onClick={fermer} className="px-4 py-2 rounded-lg bg-white border border-slate-200 text-slate-700 font-medium hover:bg-slate-50">Annuler</button>
               <button disabled={loading} className="px-6 py-2 rounded-lg text-white bg-emerald-600 hover:bg-emerald-700 font-bold shadow-md shadow-emerald-200">
                 {loading ? "..." : "Valider"}
               </button>
@@ -547,7 +557,7 @@ function AbsenceModal({ open, onClose, onSaved, onDeleted, initial, athleteId, d
   return (
     <div className="fixed inset-0 z-50 grid place-items-center p-4">
       <div className="absolute inset-0 bg-black/40 backdrop-blur-sm" onClick={onClose} />
-      <form onSubmit={submit} className="relative w-full max-w-md rounded-2xl bg-white shadow-2xl p-6 space-y-4">
+      <form onSubmit={submit} className="relative w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl bg-white shadow-2xl p-6 space-y-4">
         <h3 className="text-lg font-bold text-slate-800">{type === "competition" ? (isEdit && name ? name : "Ma course") : "Repos"}</h3>
         <div className="grid grid-cols-2 gap-2">
           {([["competition", "🏁 Course"], ["off", "💤 Repos"]] as const).map(([v, lb]) => (
@@ -927,6 +937,7 @@ function AthletePage() {
   const [currentSession, setCurrentSession] = useState<SessionType | null>(null);
   const [refreshTick, setRefreshTick] = useState(0);
   const [absenceOpen, setAbsenceOpen] = useState(false);
+  const [ajout, setAjout] = useState<string | null>(null);   // le jour où ajouter une séance
   const [absenceDate, setAbsenceDate] = useState<string>(dayjs().format("YYYY-MM-DD"));
   const [editAbsence, setEditAbsence] = useState<AbsenceType | null>(null);
   
@@ -1122,8 +1133,10 @@ function AthletePage() {
     if (!destination) return;
     const destDate = destination.droppableId;
     if ((absencesByDay[destDate] || []).length > 0) return;
+    const avant = result.source.droppableId;
     majSeances(prev => prev.map(s => s.id === draggableId ? { ...s, date: destDate } : s));
-    await supabase.from("sessions").update({ date: destDate }).eq("id", draggableId);
+    const { error } = await supabase.from("sessions").update({ date: destDate }).eq("id", draggableId);
+    if (error) { majSeances(prev => prev.map(s => s.id === draggableId ? { ...s, date: avant } : s)); prevenir("Pas déplacée. Vérifie ta connexion et réessaie."); }
   }, [absencesByDay, majSeances]);
 
  const stats = useMemo(() => {
@@ -1259,8 +1272,8 @@ function AthletePage() {
                         <div className="flex items-center justify-between mb-2 px-1">
                           <div className={`text-xs font-bold uppercase ${isToday ? "text-blue-700" : "text-slate-400"}`}>{d.format("ddd DD")}</div>
                           <button
-                            onClick={() => { setAbsenceDate(iso); setEditAbsence(null); setAbsenceOpen(true); }}
-                            className="text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 rounded p-1 transition" title="Ajouter Off / Compétition">
+                            onClick={() => setAjout(iso)}
+                            className="text-slate-300 hover:text-emerald-600 hover:bg-emerald-50 rounded p-1 transition" title="Ajouter" aria-label="Ajouter">
                             <Plus size={16}/>
                           </button>
                           {/* Mode grossesse (15/10/2026) : seulement si MA grossesse est active */}
@@ -1297,7 +1310,8 @@ function AthletePage() {
                                     onEdit={()=>{ setCurrentSession(s); setValidateOpen(true); }}
                                     onDelete={async ()=>{
                                       if (await demander("Supprimer cette séance ?")) {
-                                        await supabase.from("sessions").delete().eq("id", s.id);
+                                        const { error } = await supabase.from("sessions").delete().eq("id", s.id);
+                                        if (error) { prevenir("Pas supprimée. Vérifie ta connexion et réessaie."); return; }
                                         majSeances(prev => prev.filter(x => x.id !== s.id));
                                       }
                                     }}
@@ -1421,6 +1435,11 @@ function AthletePage() {
           majSeances(prev => prev.map(x => x.id === ss.id ? { ...o, vu_coach: x.vu_coach } : x));
         }}
       />
+      {athlete && ajout && (
+        <NouvelleSeance athleteId={athlete.id_auth} date={ajout} onFermer={() => setAjout(null)}
+          onAjoutee={() => { setAjout(null); setRefreshTick((t) => t + 1); }}
+          onAutre={() => { setAbsenceDate(ajout); setEditAbsence(null); setAjout(null); setAbsenceOpen(true); }} />
+      )}
       {athlete && (
         <>
             <AbsenceModal

@@ -64,7 +64,7 @@ function Menu({ moi, athletes, etats, chemin, athleteActif, onDeconnexion, etroi
     <nav aria-label="Navigation" className={`h-full flex flex-col gap-1 overflow-y-auto ${etroit ? "p-2.5" : "p-4"}`}>
       <Link href={coach ? "/coach" : "/athlete"} className={`flex items-center gap-2.5 pb-5 ${etroit ? "justify-center" : "px-2"}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="/logo.png" alt="" className="w-9 h-9 rounded-full object-cover" />
+        <img src="/logo.webp" alt="" className="w-9 h-9 rounded-full object-cover" />
         <div className={etroit ? "hidden" : ""}>
           <div className="font-extrabold text-[15px] text-slate-800 leading-tight">C&apos;est Ludique</div>
           <div className="text-[10.5px] font-extrabold tracking-wider text-slate-400">{coach ? "ESPACE COACH" : "MON ESPACE"}</div>

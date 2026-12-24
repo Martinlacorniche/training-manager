@@ -6,8 +6,8 @@ import "dayjs/locale/fr";
 import { ArrowLeft } from "@phosphor-icons/react";
 import { supabase } from "@/lib/supabaseClient";
 import DemandeVsFait from "../../DemandeVsFait";
-import { AnalyseCourbes, AnalyseHaut, useCourbes } from "../../AnalyseSeance";
-import type { SessionType } from "../../sessionReading";
+import { AnalyseCourbes, AnalyseHaut, useCourbes, useReperes } from "../../AnalyseSeance";
+import { lectureDeSeance, type SessionType } from "../../sessionReading";
 import { ResultatTest } from "../../Tests";
 import SuiviSeance from "../../SuiviSeance";
 import ResultatTestPage, { useResultatPage } from "../../ResultatTestPage";
@@ -42,6 +42,8 @@ function Seance() {
   // Salle et chrono de l'app : leur bilan passe en premier.
   const appSeule = s?.sport !== "Mobilité" && (!!s?.salle || !!s?.chrono?.etapes?.length);
   const faite = !!s && (s.status === "valide" || !!courbes || !!s.strava_activity_id);
+  const reperes = useReperes(s?.user_id);
+  const typeLu = faite && courbes !== undefined && reperes.pret ? lectureDeSeance(s, courbes, reperes.vma, reperes.ftp).type : null;
   // t = null → on efface la correction et on repasse en déduction automatique (comme l'app).
   const choisirType = async (t: SessionType | null) => {
     setS((p: any) => (p ? { ...p, session_type: t } : p));
@@ -98,7 +100,7 @@ function Seance() {
                 <BilanChrono chrono={s.chrono} sequence={s.timer_sequence} userId={s.user_id} rpe={s.rpe} />
               ) : s.sport === "Renfo" && s.status === "valide" && Array.isArray(s.timer_sequence) && <CarteMuscles score={musclesDuChrono(s.timer_sequence)} userId={s.user_id} />}
               {faite && appSeule && <AnalyseHaut sess={s} s={courbes} coach={coachView} />}
-              {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} date={s.date ?? null} coach={coachView} dejaLa={!!courbes || !!s.salle || !!s.chrono} />}
+              {courbes !== undefined && <SuiviSeance sessionId={s.id} sport={s.sport} rpe={s.rpe ?? null} typeLu={typeLu} date={s.date ?? null} coach={coachView} dejaLa={!!courbes || !!s.salle || !!s.chrono} />}
               <AnalyseCourbes sess={s} s={courbes} />
             </div>
             <div className="xl:col-span-4 space-y-4 min-w-0 xl:sticky xl:top-6">
@@ -111,10 +113,11 @@ function Seance() {
                   : <p className="text-sm text-slate-600 whitespace-pre-line">{s.planned_inter}</p>}
               </section>
             )}
-            <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
-              <DemandeVsFait data={s} coachView={coachView} />
+            {/* L'analyse de gauche juge déjà la séance : ce bloc ne parle que sans elle (24/12/2026). */}
+            {((faite && appSeule) || s.athlete_comment) && <section className="bg-white rounded-2xl border border-slate-200 p-4 space-y-3">
+              {faite && appSeule && <DemandeVsFait data={s} coachView={coachView} />}
               {s.athlete_comment && <p className="text-sm text-slate-600 italic [overflow-wrap:anywhere]">« {s.athlete_comment} »</p>}
-            </section>
+            </section>}
             </div>
             </div>
           </>

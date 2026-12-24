@@ -45,7 +45,21 @@ const N_MIN = 60;
 const premiere = (r: string) => { const i = r.search(/(?<=\.)\s/); return i > 0 ? r.slice(0, i) : r; };
 const hm = (s: number) => `${Math.floor(s / 3600)} h ${String(Math.round((s % 3600) / 60)).padStart(2, "0")}`;
 
-export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; etats: EtatDomaine[]; sommeilNuit: number | null }) {
+/** Sa dernière nuit contre son habitude (médiane des 28 nuits d'avant, même montre). Comme dans l'app. */
+type NuitNormale = { sommeil: number; coeur: number; cetteNuit: { sommeil: number | null; coeur: number | null } };
+type Nuit = { iso: string; fc_repos?: number | string | null; sommeil_s?: number | string | null };
+function nuitNormale(nuits: Nuit[], rupture?: string | null): NuitNormale | null {
+  const l = nuits.filter((n) => !rupture || n.iso >= rupture);
+  const med = (v: number[]) => v.sort((a, b) => a - b)[Math.floor(v.length / 2)];
+  const n = l[l.length - 1], auj = new Date().toLocaleDateString("sv-SE");
+  if (!n || n.iso !== auj) return null;   // pas encore reçue ce matin : rien à comparer
+  const avant = l.slice(0, -1);
+  const som = avant.map((x) => Number(x.sommeil_s)).filter((x) => x > 7200).slice(-28), fc = avant.map((x) => Number(x.fc_repos)).filter((x) => x > 0).slice(-28);
+  return som.length >= 14 && fc.length >= 14
+    ? { sommeil: med(som), coeur: Math.round(med(fc)), cetteNuit: { sommeil: Number(n.sommeil_s) || null, coeur: Number(n.fc_repos) || null } } : null;
+}
+
+export function MeteoCorps({ userId, etats, nuits, sommeilNuit }: { userId: string; etats: EtatDomaine[]; nuits: Nuit[]; sommeilNuit: number | null }) {
   const [recup, setRecup] = useState<Recup | null>(null);
   const [pop, setPop] = useState<{ titre: string; texte: string; petit?: string } | null>(null);
   useEffect(() => {
@@ -62,6 +76,7 @@ export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; eta
   const demain = recup?.demain && recup.demain.jour > auj ? recup.demain : null;
   const autres = etats.filter((e) => !["global", ...SIGNAUX.map((s) => s.domaine)].includes(e.domaine));
   const nd = recup?.nuits_seance_dure ?? 0;
+  const normale = recup ? nuitNormale(nuits, recup.rupture) : null, nuit = normale?.cetteNuit;
 
   return (
     <div className="space-y-2.5">
@@ -72,11 +87,19 @@ export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; eta
         <p className="text-xs font-extrabold uppercase tracking-widest text-white/85">Météo du corps</p>
         <p className="mt-1.5 max-w-[70%] text-3xl font-black">{ciel.mot}</p>
         <p className="mt-1.5 max-w-[78%] text-[15px] font-semibold leading-snug">{premiere(global.raison)}</p>
-        <div className="mt-4 flex flex-wrap gap-2">
-          {sommeilNuit ? <Bulle Icone={Bed} texte={`Cette nuit ${hm(sommeilNuit)}`} /> : null}
+        {global.raison.includes("Le repos fait partie") && <p className="mt-2 max-w-[78%] text-[15px] font-semibold leading-snug text-white/90">Le repos fait partie de l&apos;entraînement : c&apos;est là que ton corps devient plus fort.</p>}
+        <div className="mt-4 flex flex-wrap gap-2 empty:hidden">
+          {sommeilNuit && !nuit?.sommeil ? <Bulle Icone={Bed} texte={`Cette nuit ${hm(sommeilNuit)}`} /> : null}
           {nouvelleMontre ? <Bulle Icone={Watch} texte="Nouvelle montre" /> : null}
         </div>
       </button>
+
+      {normale && nuit && (nuit.sommeil || nuit.coeur) ? (
+        <div className="flex gap-2">
+          {nuit.sommeil ? <Compare titre="Sommeil" valeur={hm(nuit.sommeil)} habitude={hm(normale.sommeil)} inquiete={nuit.sommeil < normale.sommeil - 5400} /> : null}
+          {nuit.coeur ? <Compare titre="Cœur au repos" valeur={`${nuit.coeur}`} habitude={`${normale.coeur}`} inquiete={nuit.coeur >= normale.coeur + 5} /> : null}
+        </div>
+      ) : null}
 
       <div className="grid grid-cols-4 gap-2">
         {SIGNAUX.map((s) => {
@@ -115,7 +138,7 @@ export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; eta
             );
           })()}
         </div>
-      ) : recup ? (
+      ) : recup && recup.n_nuits < N_MIN ? (
         <button onClick={() => setPop({ titre: "Ton corps", texte: "Chaque nuit, on regarde comment ton cœur réagit à ce que tu as fait la veille. Bientôt, on saura combien de nuits il te faut après une grosse séance, et ce qui te fatigue le plus.", petit: recup.pourquoi_pas && !recup.pourquoi_pas.startsWith("il faut") ? `Pour l'instant : ${recup.pourquoi_pas}.` : undefined })}
           className="flex w-full items-center gap-3 rounded-2xl border border-slate-100 bg-white p-4 text-left">
           <Lightbulb size={24} weight="duotone" className="text-violet-600" />
@@ -152,6 +175,16 @@ export function MeteoCorps({ userId, etats, sommeilNuit }: { userId: string; eta
           </div>
         </div>
       )}
+    </div>
+  );
+}
+
+function Compare({ titre, valeur, habitude, inquiete }: { titre: string; valeur: string; habitude: string; inquiete: boolean }) {
+  return (
+    <div className={`flex-1 rounded-2xl border p-4 ${inquiete ? "border-rose-200 bg-rose-50" : "border-slate-100 bg-white"}`}>
+      <p className="text-sm font-bold text-slate-600">{titre}</p>
+      <p className={`mt-1 text-2xl font-black ${inquiete ? "text-rose-700" : "text-slate-900"}`}>{valeur}<span className="text-sm font-bold"> cette nuit</span></p>
+      <p className="mt-0.5 text-sm font-semibold text-slate-500">d&apos;habitude {habitude}</p>
     </div>
   );
 }

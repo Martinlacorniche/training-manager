@@ -179,7 +179,7 @@ function Progres() {
         <h3 className="px-1 pt-2 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd&apos;hui</h3>
         {/* La météo du corps (15/10) : l'athlète, dès qu'un état existe. */}
         {soi && cibleId && <MonCap userId={cibleId} />}
-        {soi && global && cibleId && <MeteoCorps userId={cibleId} etats={etats} sommeilNuit={Number(derniere?.sommeil_s) || null} />}
+        {soi && global && cibleId && <MeteoCorps userId={cibleId} etats={etats} nuits={nuits} sommeilNuit={Number(derniere?.sommeil_s) || null} />}
 
         {!(soi && global) && <section className={carte}>
           <h2 className="font-bold text-slate-800">{soi ? "Mon état" : "Son état"}</h2>

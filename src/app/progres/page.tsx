@@ -9,6 +9,7 @@ import InfoWbgt from "../InfoWbgt";
 import { SuiviTests } from "../Tests";
 import { Voyage } from "../Voyage";
 import { Chaleur } from "../Chaleur";
+import { ProgresDetail } from "../ProgresDetail";
 import { MonMoteur } from "../MonMoteur";
 import { MeteoCorps } from "../MeteoCorps";
 
@@ -58,6 +59,7 @@ function Progres() {
   const [modele, setModele] = useState<any | null>(null);
   const [points, setPoints] = useState<any[]>([]);
   const [nuits, setNuits] = useState<any[]>([]);
+  const [pret, setPret] = useState(false);
   const [cs, setCs] = useState<{ actuel: any; avant: any | null } | null>(null);
   const [niveau, setNiveau] = useState<{ actuel: any; avant: any | null } | null>(null);
   const [cibleId, setCibleId] = useState<string | null>(null);
@@ -107,6 +109,7 @@ function Progres() {
         const limite = dayjs(vc[0].jour).subtract(42, "day").format("YYYY-MM-DD");
         setCs({ actuel: vc[0], avant: vc.find((x: any) => x.jour <= limite && x.statut === "estimee") ?? null });
       }
+      setPret(true);
       const c = Number(m?.c ?? 0);
       setPoints((a ?? []).map((x: any) => ({
         jour: dayjs(x.jour).format("DD/MM"), iso: x.jour,
@@ -282,7 +285,16 @@ function Progres() {
           </section>
         )}
 
+        {/* Pas encore assez de sorties : dire ce qu'il faut, comme l'app. */}
+        {pret && points.length < 3 && (
+          <section className={carte}>
+            <h2 className="font-bold text-slate-800">{soi ? "Ma forme" : "Sa forme"}</h2>
+            <p className="text-sm text-slate-500">La courbe se dessine après 3 footings faits avec {soi ? "ta" : "sa"} montre{points.length ? ` (${points.length} sur 3 pour l'instant)` : ""}.</p>
+          </section>
+        )}
+
         {cibleId && <Chaleur userId={cibleId} soi={soi} />}
+        {cibleId && <ProgresDetail userId={cibleId} etatsExistent={!!global || !soi} />}
         </div>
         </div>)}
     </div>

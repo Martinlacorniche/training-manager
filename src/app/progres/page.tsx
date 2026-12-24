@@ -12,6 +12,7 @@ import { Chaleur } from "../Chaleur";
 import { ProgresDetail } from "../ProgresDetail";
 import { MonMoteur } from "../MonMoteur";
 import { MeteoCorps } from "../MeteoCorps";
+import { MonCap } from "../MonCap";
 
 dayjs.locale("fr");
 
@@ -177,6 +178,7 @@ function Progres() {
         <div className="space-y-4 min-w-0">
         <h3 className="px-1 pt-2 text-xs font-black uppercase tracking-widest text-slate-400">Aujourd&apos;hui</h3>
         {/* La météo du corps (15/10) : l'athlète, dès qu'un état existe. */}
+        {soi && cibleId && <MonCap userId={cibleId} />}
         {soi && global && cibleId && <MeteoCorps userId={cibleId} etats={etats} sommeilNuit={Number(derniere?.sommeil_s) || null} />}
 
         {!(soi && global) && <section className={carte}>

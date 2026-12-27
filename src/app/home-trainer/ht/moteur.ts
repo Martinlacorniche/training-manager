@@ -26,6 +26,7 @@
 import { moyenne, pousser, type Mesure } from "./lissage";
 import { aplatir, resoudreCoeur, type Bloc, type Etape, wattsCibles, LIBRE_PCT } from "./seance";
 import { altitudeA, PAS_COL, penteA, type Col } from "./cols";
+import { Reserve, type Troncon } from "./reserve";
 
 /** Pignons virtuels des cols : 24 rapports de 0,75 à 5,49 (ceux du Zwift Ride), du plus souple au plus dur. */
 export const PIGNONS = Array.from({ length: 24 }, (_, i) => Math.round(0.75 * (5.49 / 0.75) ** (i / 23) * 100) / 100);
@@ -39,7 +40,7 @@ export type Point = { ts: number; w: number | null; cad: number | null; bpm: num
 export type Moyennes = { w: number | null; bpm: number | null; cad: number | null; s: number };
 
 /** Le profil du cycliste, tiré de ce que l'app sait déjà (30/10/2026). */
-export type Profil = { zonesFc?: number[] | null; fcMax?: number | null; ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; baisseDepart?: number | null; col?: Col | null; rampe?: boolean };
+export type Profil = { zonesFc?: number[] | null; fcMax?: number | null; ftp: number; poids?: number | null; cp?: number | null; wPrime?: number | null; baisseDepart?: number | null; adapte?: boolean; col?: Col | null; rampe?: boolean };
 export type Tour = { debut: number; fin: number; etape: number };   // indices dans `points`
 
 export type Etat = {
@@ -50,6 +51,7 @@ export type Etat = {
   pause: "non" | "manuelle" | "auto"; fini: boolean; erg: boolean; ajust: number; pente: number;
   alerte: string | null; attendLap: boolean;
   reserve: number | null;   // part de la réserve au-dessus de la puissance critique (0 à 1), si connue
+  butReserve: 20 | 70 | null; // « à ta réserve » : jusqu'où va l'étape en cours (%)
   w3s: number | null;       // puissance lissée sur 3 s : celle qu'on affiche (le home-trainer)
   wCapteur3s: number | null; // capteur de puissance, lissé sur 3 s, affiché à côté (null sans capteur)
   cad4s: number | null;     // cadence lissée sur 3 s : celle qu'on affiche
@@ -61,31 +63,16 @@ export type Etat = {
 
 const PAS = 1000;
 
-/** Fatigue de la réserve (20/12/2026). Le modèle de Skiba la recharge toujours à fond ;
- *  en vrai elle s'use :
- *  - après chaque gros effort, elle se recharge moins vite : environ 12 % de moins à
- *    l'effort suivant (Chorley 2019, IJSPP : 8 à 16 % selon les groupes) ;
- *  - avec le travail déjà fait, son plafond baisse : W' divisé par deux après 15 kJ/kg
- *    (Evans 2025, EJSS) ; la puissance critique baisse aussi, environ 3,5 % à 15 kJ/kg
- *    (Evans 2025) et 7,4 % après 3 h en mangeant 60 g/h (Norte 2026), au plus 15 %.
- *  kjkg : travail effectif (pondéré par l'intensité), en kJ par kilo ; epuisements : réserve passée sous 30 %. */
-export function fatigueReserve(kjkg: number, epuisements: number): { cp: number; w: number; recharge: number } {
-  const k = Math.max(0, kjkg);
-  return {
-    cp: 1 - Math.min(0.15, 0.0027 * k),
-    w: 1 - 0.5 * Math.min(1, k / 15),
-    recharge: Math.max(0.6, Math.pow(0.88, Math.max(0, epuisements - 1))),
-  };
-}
+// La réserve (fatigue, recharge, vidages) : lib/ht/reserve.ts, la même règle pour le home-trainer, le compteur et le serveur.
+export { fatigueReserve, poidsTravail } from "./reserve";
 
-/** Le travail ne fatigue pas pareil selon l'intensité (21/12/2026) : une revue de 21 études
- *  (Eur J Appl Physiol 2025) trouve 10 à 20 % de puissance en moins après 2,5 à 15 kJ/kg faits
- *  en intensité, et bien moins pour le même travail fait tranquille. Le calage d'Evans (15 kJ/kg
- *  → W' divisé par deux) vaut pour un effort soutenu : poids 1 entre 75 % et 100 % de la
- *  puissance critique ; 0,6 en dessous ; 1,5 au-dessus. Ces poids sont une hypothèse, à caler
- *  sur chaque cycliste. */
-export function poidsTravail(p: number, cp: number): number {
-  return p > cp ? 1.5 : p >= 0.75 * cp ? 1 : 0.6;
+/** Une séance en tronçons de watts (les rampes par morceaux de 30 s), pour prévoir la réserve. */
+export function troncons(etapes: Etape[], ftp: number): Troncon[] {
+  return etapes.flatMap((e) => {
+    if (!e.rampe) return [{ s: e.s, w: wattsCibles(e, 0, ftp) }];
+    const n = Math.max(1, Math.ceil(e.s / 30));
+    return Array.from({ length: n }, (_, k) => ({ s: Math.round(e.s / n), w: wattsCibles(e, ((k + 0.5) * e.s) / n, ftp) }));
+  });
 }
 
 /** La fatigue des jours d'avant (21/12/2026), choix de Martin : elle suit l'INDICE DE CHARGE
@@ -167,13 +154,12 @@ export class Moteur {
   private masse: number;
   private cp: number | null;
   private w0: number | null;
-  private wBal: number | null;
-  // Fatigue de la réserve (20/12/2026) : travail fait, épuisements comptés
+  private res: Reserve | null;
+  private miniRes = 1;
+  // « À ta réserve » (27/12/2026) : l'effort dure jusqu'à 20 % de réserve, la récup jusqu'à 70 %.
+  private readonly adapte: boolean;
+  private ajouts = 0;           // répétitions courtes ajoutées
   private poidsKg: number;
-  private travailJ = 0;
-  private depart = 1;
-  private epuisements = 0;
-  private arme = true;
   readonly col: Col | null;
   private dCol = 0;             // mètres montés sur le profil
   private kmh = 0;
@@ -190,8 +176,10 @@ export class Moteur {
     // qu'on est loin sous CP et qu'elle est vide.
     this.cp = profil.cp && profil.cp > 50 ? profil.cp : null;
     this.w0 = this.cp && profil.wPrime && profil.wPrime > 1000 ? profil.wPrime : null;
-    this.depart = 1 - Math.min(0.25, Math.max(0, profil.baisseDepart ?? 0));   // la fatigue des jours d'avant
-    this.wBal = this.w0 ? this.w0 * this.depart : null;
+    const depart = 1 - Math.min(0.35, Math.max(0, profil.baisseDepart ?? 0));   // la fatigue des jours d'avant et du jour
+    this.res = this.cp && this.w0 ? new Reserve({ cp: this.cp, w0: this.w0, kg: this.poidsKg, depart }) : null;
+    this.miniRes = this.res?.part ?? 1;
+    this.adapte = !!profil.adapte && !!this.res && !profil.rampe && !profil.col;
     // Un col : pas d'étapes, la pente du profil pilote le home-trainer (mode simulation)
     this.col = profil.col ?? null;
     if (this.col) this.erg = false;
@@ -269,6 +257,66 @@ export class Moteur {
     this.sTour = new Somme();
   }
 
+  // ─── À ta réserve ───
+  private wattsDe(i: number): number | null {
+    const e = this.etapes[i];
+    return e && e.cible.type === "w" ? wattsCibles(e, e.s / 2, this.ftp) * this.ajust : null;
+  }
+  /** Un effort au-dessus de la puissance critique, ou la récup qui le suit. */
+  private roleDe(i: number): "effort" | "recup" | null {
+    if (!this.adapte || !this.cp) return null;
+    const w = this.wattsDe(i), avant = this.wattsDe(i - 1), apres = this.wattsDe(i + 1);
+    if (w == null || this.etapes[i].rampe || this.etapes[i].lap) return null;
+    if (w > 1.03 * this.cp && this.etapes[i].s <= 480) return "effort";
+    return w < 0.85 * this.cp && avant != null && avant > 1.03 * this.cp && apres != null && apres > 1.03 * this.cp ? "recup" : null;
+  }
+  private longue(i: number): boolean {
+    const role = this.roleDe(i);
+    return role === "effort" ? this.etapes[i].s >= 60 : role === "recup" && this.etapes[i - 1].s >= 60;
+  }
+  /** Secondes restantes dans l'étape. À ta réserve, les efforts d'au moins 1 min et leurs récups se règlent sur
+   *  elle : l'effort dure au moins le quart, la récup la moitié, et jamais plus d'une fois et demie ; tout le reste garde sa durée. */
+  private resteDe(i: number): number {
+    const e = this.etapes[i]; if (!e) return 0;
+    const fixe = e.s - this.tEtape, role = this.roleDe(i), r = this.res;
+    if (!this.longue(i) || !r) return fixe;
+    const w = this.wattsDe(i)!, cp = r.cp, W = r.p.w0;
+    let t: number;
+    if (role === "effort") t = w > cp ? (r.w - 0.2 * W) / (w - cp) : fixe;
+    else {
+      const max = r.plafond * W, but = 0.7 * max;
+      t = r.w >= but ? 0 : (Math.log((max - r.w) / (max - but)) * max) / (Math.max(10, cp - w) * r.fatigue.recharge);
+    }
+    // Jamais plus de 15 % de temps en plus sur toute la séance.
+    const plus = Math.min(1.5 * e.s, e.s + Math.max(0, this.rab(i)));
+    return Math.min(plus - this.tEtape, Math.max((role === "effort" ? 0.25 : 0.5) * e.s - this.tEtape, t));
+  }
+  /** Le temps encore ajoutable (s) : 15 % de la séance, moins ce qui est déjà en trop. */
+  private rab(i: number): number {
+    const prevu = this.etapes.slice(0, i).reduce((a, x) => a + x.s, 0), total = this.etapes.reduce((a, x) => a + x.s, 0);
+    return 0.15 * total - (this.tTotal - this.tEtape - prevu);
+  }
+  /** Fin d'une étape. Efforts courts (30/15) : réserve à 20 %, on saute la fin de la série ; encore plus de
+   *  45 % à la dernière répétition, on en refait une (au plus la moitié en plus). */
+  private etapeFinie() {
+    const e = this.etapes[this.i], r = this.res;
+    if (r && this.roleDe(this.i) === "effort" && e.s < 60) {
+      const court = (k: number) => (this.roleDe(k) === "effort" && this.etapes[k].s < 60) || (this.roleDe(k) === "recup" && this.etapes[k - 1].s < 60 && this.etapes[k].s < 60);
+      let deb = this.i, fin = this.i;
+      while (deb > 0 && court(deb - 1)) deb--;
+      while (fin + 1 < this.etapes.length && court(fin + 1)) fin++;
+      const reps = Math.ceil((fin - deb + 1) / 2);
+      if (r.part <= 0.2 && this.i < fin) { this.ajouts = 0; this.passer(fin + 1); return; }
+      if (this.i === fin && reps >= 4 && r.part > 0.45 && this.ajouts < Math.floor(reps / 2) && this.rab(this.i + 1) - this.tEtape >= e.s + this.etapes[this.i - 1].s) { this.ajouts++; this.passer(this.i - 1); return; }
+      if (this.i === fin) this.ajouts = 0;
+    }
+    this.passer(this.i + 1);
+  }
+  /** La réserve sur la séance : au plus bas, et combien de fois elle est passée sous 30 %. */
+  bilanReserve(): { mini: number; vidages: number } | null {
+    return this.res ? { mini: Math.max(0, this.miniRes), vidages: this.res.vidages } : null;
+  }
+
   // ─── Le temps ───
   tic(now: number): Etat {
     // Le vrai temps écoulé, même si le téléphone a sauté des tics (appli
@@ -296,26 +344,17 @@ export class Moteur {
       if (pedale && (this.pause === "auto" || (this.pause === "manuelle" && !this.demarre))) { this.pause = "non"; this.demarre = true; }
     }
 
-    if (this.wBal != null && this.w0 && this.cp && dt > 0 && !this.fini) {
-      const p = this.pause === "non" ? (w ?? 0) : 0;
-      this.travailJ += p * dt * poidsTravail(p, this.cp);
-      const f = fatigueReserve(this.travailJ / 1000 / this.poidsKg, this.epuisements);
-      // Les jours d'avant baissent la réserve, pas la puissance critique (22/12/2026 : 30/15 de Chloé,
-      // jauge à 0 dès la 5e répétition sur 8 alors qu'elle a tenu les 16 à 234 W, ressenti 7).
-      const cp = this.cp * f.cp, plafond = this.w0 * f.w * this.depart;
-      this.wBal = p > cp
-        ? Math.max(0, this.wBal - (p - cp) * dt)
-        : Math.min(plafond, this.wBal + ((cp - p) * (plafond - this.wBal) / plafond) * f.recharge * dt);
-      this.wBal = Math.min(this.wBal, plafond);
-      // Un épuisement : la réserve passe sous 30 % ; on réarme au-dessus de 60 %.
-      if (this.arme && this.wBal < 0.3 * this.w0) { this.epuisements++; this.arme = false; }
-      else if (!this.arme && this.wBal > 0.6 * this.w0) this.arme = true;
+    // Les jours d'avant baissent la réserve, pas la puissance critique (22/12/2026 : 30/15 de Chloé,
+    // jauge à 0 dès la 5e répétition sur 8 alors qu'elle a tenu les 16 à 234 W, ressenti 7).
+    if (this.res && dt > 0 && !this.fini) {
+      this.res.avance(this.pause === "non" ? (w ?? 0) : 0, dt);
+      this.miniRes = Math.min(this.miniRes, this.res.part);
     }
 
     const e = this.etapes[this.i] ?? null;
     if (this.pause === "non" && !this.fini) {
       this.tEtape += dt; this.tTotal += dt;
-      if (e && this.tEtape >= e.s && !e.lap) this.passer(this.i + 1);
+      if (e && !e.lap && this.resteDe(this.i) <= 0) this.etapeFinie();
     }
     const et = this.etapes[this.i] ?? null;
     // Col : on avance sur le profil à la vitesse que donnent tes watts sur cette pente
@@ -358,7 +397,7 @@ export class Moteur {
         // Anticipation : le home-trainer met 2 à 4 s à suivre une nouvelle
         // consigne ; on envoie celle de l'étape suivante 2 s avant le changement.
         const apres = this.etapes[this.i + 1];
-        if (!this.soulagement && !et.lap && et.s - this.tEtape <= 2 && apres && apres.cible.type === "w") {
+        if (!this.soulagement && !et.lap && this.resteDe(this.i) <= 2 && apres && apres.cible.type === "w") {
           const wSuivant = Math.round(wattsCibles(apres, 0, this.ftp) * this.ajust);
           if (!(wSuivant > this.ftp * 1.5 && apres.s <= 30)) consigne = { type: "erg", w: wSuivant };
         }
@@ -406,7 +445,7 @@ export class Moteur {
       }
     }
 
-    const reste = et && !et.lap ? Math.max(0, et.s - this.tEtape) : null;
+    const reste = et && !et.lap ? Math.max(0, this.resteDe(this.i)) : null;
     return {
       i: this.i, etape: et, suivante: this.etapes[this.i + 1] ?? null,
       tEtape: this.tEtape, resteEtape: reste, tTotal: this.tTotal,
@@ -414,7 +453,8 @@ export class Moteur {
       cible, consigne, watts: w, cadence: cad, bpm,
       pause: this.pause, fini: this.fini, erg: this.erg, ajust: this.ajust, pente: this.pente,
       alerte, attendLap: !!(et?.lap && this.tEtape >= et.s),
-      reserve: this.wBal != null && this.w0 ? Math.max(0, Math.min(1, this.wBal / this.w0)) : null,
+      reserve: this.res ? Math.max(0, Math.min(1, this.res.part)) : null,
+      butReserve: et && this.longue(this.i) ? (this.roleDe(this.i) === "effort" ? 20 : 70) : null,
       w3s, wCapteur3s, cad4s,
       col: this.col ? { d: this.dCol, total: this.col.km * 1000, pente: penteA(this.col, this.dCol), alt: altitudeA(this.col, this.dCol), kmh: this.kmh, pignon: this.pignon + 1, pignons: PIGNONS.length, virtuels: this.virtuels } : null,
       // Des sommes tenues au fil de l'eau : rien n'est recalculé sur toute la séance à chaque image

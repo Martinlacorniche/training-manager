@@ -13,6 +13,8 @@ import { aplatir, depuisCourt, dureeTotale, type Bloc } from "./ht/seance";
 import { apercu } from "./ht/apercu";
 import { auHasard, DUREES, FAMILLES, INTENSITES, seancesDe, type Famille, type Intensite, type SeanceCatalogue } from "./ht/catalogue";
 import { Icone, Profil } from "./ui";
+import { VerdictReserve } from "./ReserveVue";
+import type { Profil as ProfilCycliste } from "./ht/moteur";
 
 export type ChoixCatalogue = { titre: string; blocs: Bloc[]; sessionId: null; texteCourt: null };
 
@@ -55,7 +57,7 @@ export function CarteSeance({ s, ftp, onClick }: { s: SeanceCatalogue; ftp: numb
 }
 
 /** Le détail avant de lancer (05/11/2026) : chaque étape, ses watts, sa cadence. */
-export function Apercu({ s, ftp, pret, onGo, onFermer }: { s: SeanceCatalogue; ftp: number; pret: boolean; onGo: () => void; onFermer: () => void }) {
+export function Apercu({ s, ftp, pret, onGo, onFermer, profil, adapte }: { profil?: Omit<ProfilCycliste, "ftp">; adapte?: boolean; s: SeanceCatalogue; ftp: number; pret: boolean; onGo: () => void; onFermer: () => void }) {
   const blocs = depuisCourt(s.texte!, ftp).blocs;
   const lignes = apercu(blocs, ftp);
   const t = TEINTES[s.intensite];
@@ -76,6 +78,7 @@ export function Apercu({ s, ftp, pret, onGo, onFermer }: { s: SeanceCatalogue; f
           <span className="text-[13px] font-bold text-slate-400">Watts calés sur ta FTP {ftp} W</span>
         </div>
         <div className="rounded-2xl p-2.5" style={{ background: t.fond }}><Profil etapes={aplatir(blocs)} ftp={ftp} hauteur={64} /></div>
+        {profil && <VerdictReserve blocs={blocs} ftp={ftp} profil={profil} adapte={adapte} />}
         <ol className="space-y-2">
           {lignes.map((l, i) => (
             <li key={i} className={l.fois > 1 ? "rounded-2xl border border-slate-200 p-2.5 space-y-1.5" : ""}>
@@ -103,7 +106,8 @@ export function Apercu({ s, ftp, pret, onGo, onFermer }: { s: SeanceCatalogue; f
 
 const puce = (actif: boolean) => `shrink-0 rounded-full border px-[15px] py-2.5 text-[14.5px] font-extrabold transition ${actif ? "bg-slate-800 border-slate-800 text-white" : "bg-white border-slate-200 text-slate-800 hover:bg-slate-50"}`;
 
-export default function Catalogue({ duree, setDuree, famille, setFamille, ftp, pret, occupe, onGo, onTest, onPasPret }: {
+export default function Catalogue({ duree, setDuree, famille, setFamille, ftp, pret, occupe, onGo, onTest, onPasPret, profil, adapte }: {
+  profil?: Omit<ProfilCycliste, "ftp">; adapte?: boolean;
   duree: number; setDuree: (d: number) => void; famille: Famille; setFamille: (f: Famille) => void; ftp: number; pret: boolean; occupe: boolean;
   onGo: (c: ChoixCatalogue) => void; onTest: (p: "rampe" | "lsct") => void; onPasPret: () => void;
 }) {
@@ -174,7 +178,7 @@ export default function Catalogue({ duree, setDuree, famille, setFamille, ftp, p
           {liste.map((x) => <CarteSeance key={x.id} s={x} ftp={ftp} onClick={() => ouvrir(x)} />)}
         </div>
       )}
-      {vue && <Apercu s={vue} ftp={ftp} pret={pret} onFermer={() => setVue(null)} onGo={() => { const s = vue; setVue(null); lancer(s); }} />}
+      {vue && <Apercu profil={profil} adapte={adapte} s={vue} ftp={ftp} pret={pret} onFermer={() => setVue(null)} onGo={() => { const s = vue; setVue(null); lancer(s); }} />}
     </div>
   );
 }

@@ -11,6 +11,7 @@ import { Voyage } from "../Voyage";
 import { Chaleur } from "../Chaleur";
 import { ProgresDetail } from "../ProgresDetail";
 import { MonMoteur } from "../MonMoteur";
+import { EvolutionReserve } from "../ReserveVelo";
 import { MeteoCorps } from "../MeteoCorps";
 import { MonCap } from "../MonCap";
 
@@ -239,6 +240,7 @@ function Progres() {
         {(cs?.actuel || niveau?.actuel) && <h3 className="px-1 pt-2 text-xs font-black uppercase tracking-widest text-slate-400">Mon niveau</h3>}
         {/* Mon moteur (15/10) : VO2max estimée course et vélo + niveau de course (Daniels). */}
         {cibleId && <MonMoteur userId={cibleId} soi={soi} cs={cs?.actuel ?? null} niveau={niveau?.actuel ?? null} />}
+        {cibleId && <EvolutionReserve userId={cibleId} soi={soi} />}
 
         {/* L'allure 10 km n'apparaît que VRAIMENT mesurée (une course ou un effort
             long à fond) : estimée sur l'entraînement, elle bougeait au gré des sorties. */}

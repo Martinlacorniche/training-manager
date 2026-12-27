@@ -27,6 +27,8 @@ import {
 import { supabase } from "@/lib/supabaseClient";
 import { depuisCourt, depuisIcu, versCourt, versIcu, aplatir, resoudreCoeur, texteBpm, dureeTotale, type Bloc, type Etape, versTexteLisible } from "./ht/seance";
 import { chargeSeance, chargeCourse } from "../charge";
+import { baisseAujourdhui, cpCroyable, phraseBilan } from "./ht/reserve";
+import { ChoixReserve, JaugeReserve, VerdictReserve } from "./ReserveVue";
 import { Moteur, baisseDepart, type Etat, type Profil as ProfilCycliste } from "./ht/moteur";
 import { compliment } from "./ht/compliment";
 import { fichierFit } from "./ht/fit";
@@ -223,7 +225,7 @@ function HomeTrainer() {
         supabase.from("ht_favoris").select("id, nom, texte").order("cree_le", { ascending: false }),
         // Le profil du cycliste : poids (W/kg) et puissance critique + réserve (jauge)
         supabase.from("profil_physique").select("poids_kg").eq("user_id", id).maybeSingle(),
-        supabase.from("vitesse_critique").select("cs, d_prime").eq("user_id", id).eq("sport", "velo").order("jour", { ascending: false }).limit(1).maybeSingle(),
+        supabase.from("vitesse_critique").select("cs, d_prime, reserve_j").eq("user_id", id).eq("sport", "velo").order("jour", { ascending: false }).limit(1).maybeSingle(),
       ]);
       if (am?.ftp_w) setFtp(Number(am.ftp_w)); else setFtpConnue(false);
       // Les zones VÉLO (celles des réglages ramenées à la FC max vélo), sinon celles des réglages.
@@ -231,7 +233,7 @@ function HomeTrainer() {
       const zf = Array.isArray(zv?.zones) ? zv.zones : am?.hr_zones;
       if (Array.isArray(zf) && zf.length) setZonesFc(zf.map(Number));
       if (zv?.fc_max_velo) setFcMax(Number(zv.fc_max_velo));
-      setProfil({ poids: pp?.poids_kg ? Number(pp.poids_kg) : null, cp: cp?.cs ? Number(cp.cs) : null, wPrime: cp?.d_prime ? Number(cp.d_prime) : null });
+      setProfil({ poids: pp?.poids_kg ? Number(pp.poids_kg) : null, cp: cp?.cs ? Number(cp.cs) : null, wPrime: Number(cp?.reserve_j ?? cp?.d_prime) || null });
       // La fatigue des jours d'avant : l'indice de charge (toutes les séances, courses comprises).
       if (cp?.cs) {
         const [{ data: sc }, { data: co }] = await Promise.all([
@@ -242,7 +244,11 @@ function HomeTrainer() {
           ...(sc ?? []).map((e: any) => ({ date: e.date, charge: chargeSeance(e) })),
           ...(co ?? []).filter((c: any) => c.type === "competition").map((c: any) => ({ date: c.date, charge: chargeCourse(c) })),
         ];
-        const b = baisseDepart(jours, dayjs().format("YYYY-MM-DD"));
+        // Plus les sorties vélo d'aujourd'hui : même calcul que l'app et le compteur.
+        const { data: sj } = await supabase.from("activites").select("debut, duree_s, session_id").eq("user_id", id).eq("jour", dayjs().format("YYYY-MM-DD")).eq("sport", "Vélo").not("session_id", "is", null).not("debut", "is", null);
+        const { data: st } = sj?.length ? await supabase.from("session_streams").select("session_id, t:streams->t, watts:streams->watts").in("session_id", sj.map((x: any) => x.session_id)) : { data: [] as any[] };
+        const dejaFait = baisseAujourdhui((sj ?? []).map((x: any) => ({ ...x, duree_s: x.duree_s ?? 0, ...(st ?? []).find((y: any) => y.session_id === x.session_id) })) as any, Number(cp.cs), Number(pp?.poids_kg) || 72, Date.now());
+        const b = Math.min(0.35, baisseDepart(jours, dayjs().format("YYYY-MM-DD")) + dejaFait);
         if (b > 0) setProfil((p) => ({ ...p, baisseDepart: b }));
       }
       let liste = (ss ?? []) as SeanceDb[];
@@ -327,9 +333,12 @@ function HomeTrainer() {
   };
 
   // ─── Rouler ───
+  // « À ma réserve » : les efforts suivent la réserve. Seulement si elle est croyable.
+  const [aMaReserve, setAMaReserve] = useState(false);
+  const reserveConnue = !!profil.wPrime && cpCroyable(profil.cp, ftp);
   const demarrer = async (c: Choix) => {
     setChoix(c);
-    moteur.current = new Moteur(c.blocs, { ftp, ...profil, zonesFc, fcMax, col: c.col ?? null, rampe: c.test === "rampe" });
+    moteur.current = new Moteur(c.blocs, { ftp, ...profil, zonesFc, fcMax, col: c.col ?? null, rampe: c.test === "rampe", adapte: aMaReserve && reserveConnue && !c.test });
     const fp = fantomesProchains.current; fantomesProchains.current = null;
     setFantomesActifs(fp && c.col && fp.colId === c.col.id ? fp.liste : []);
     setBilanCol(null); setClassement(null); setNouveauRecord(false); setRpe(null); setAideRpe(false);
@@ -757,7 +766,7 @@ function HomeTrainer() {
               <div className="flex gap-2">
                 <Case titre="Ce tour" valeur={<>{etat.tour.w ?? "—"}<span className="text-[13px] text-slate-400"> W</span></>} sous={`avant ${etat.tourPrec?.w ?? "—"} W`} />
                 <Case titre="Séance" valeur={resteSeance != null ? chrono(resteSeance) : chrono(etat.tTotal)} sous={`${resteSeance != null ? "restantes · " : ""}${km} km`} />
-                <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve != null ? undefined : "à mesurer"} />
+                <Case titre="Réserve" valeur={etat.reserve != null ? `${Math.round(etat.reserve * 100)}%` : "—"} sous={etat.reserve == null ? "à mesurer" : etat.butReserve ? `jusqu'à ${etat.butReserve} %` : undefined} sousCoul={etat.butReserve ? "#7c3aed" : undefined} />
               </div>
               {suite.length > 0 && (
                 <div className="rounded-[18px] bg-white border border-[#eef2f7] px-3.5 py-2.5 space-y-1">
@@ -813,6 +822,7 @@ function HomeTrainer() {
             </div>
           </Ciel>
           {choix.test === "rampe" && <CarteRampe points={pts} />}
+          {(() => { const b = pts.length >= 600 && reserveConnue ? moteur.current?.bilanReserve() : null; return b ? <JaugeReserve reste={b.mini} couleur="#7c3aed" texte={phraseBilan(b)} /> : null; })()}
 
           {choix.col && (
             <Carte className="space-y-3">
@@ -1052,6 +1062,7 @@ function HomeTrainer() {
             <div className="text-[28px] font-black leading-tight line-clamp-2">{duJour.title || "Vélo"}</div>
             <div className="text-[15px] font-bold text-white/95">{Math.round(dureeTotale(blocsJour) / 60)} min</div>
             <div className="rounded-[14px] bg-white/90 p-2">{profilDe(blocsJour, ftp, 52)}</div>
+            {!duJour.test && <VerdictReserve blocs={blocsJour} ftp={ftp} profil={profil} adapte={aMaReserve} />}
             <button type="button" onClick={() => (pret ? demarrer({ titre: duJour.title || "Vélo", blocs: blocsJour, sessionId: duJour.id, texteCourt: null, test: duJour.test === "rampe" || duJour.test === "lsct" ? duJour.test : null }) : pasPret())}
               className="w-full flex items-center justify-center gap-2 rounded-full bg-white py-3.5 text-[17px] font-black text-violet-700 hover:bg-violet-50 transition active:scale-[0.99]">
               <Icone d={mdiPlay} taille={20} /> C&apos;est parti
@@ -1059,13 +1070,15 @@ function HomeTrainer() {
           </div>
         )}
 
+        {reserveConnue && <ChoixReserve actif={aMaReserve} onChange={setAMaReserve} />}
+
         <Onglets valeur={onglet} onChange={setOnglet} choix={[["seances", "Séances"], ["plan", "Planning"], ["main", "Main"], ["favoris", "Favoris"], ["cols", "Cols"]] as const} />
 
         {onglet === "seances" && (
           <>
             {erreurTest && <div className="flex items-center gap-2 rounded-2xl bg-rose-50 px-4 py-3 font-extrabold text-rose-700"><Icone d={mdiAlertCircle} taille={20} />Test impossible : {erreurTest}</div>}
             <Catalogue duree={dureeCat} setDuree={setDureeCat} famille={familleCat} setFamille={setFamilleCat}
-              ftp={ftp} pret={pret} occupe={testEnCours} onGo={(c) => demarrer(c)} onTest={lancerTest} onPasPret={pasPret} />
+              ftp={ftp} pret={pret} occupe={testEnCours} onGo={(c) => demarrer(c)} onTest={lancerTest} onPasPret={pasPret} profil={profil} adapte={aMaReserve} />
           </>
         )}
 
@@ -1087,6 +1100,7 @@ function HomeTrainer() {
                     <Bouton petit desactive={!pret} icone={mdiPlay} onClick={() => demarrer({ titre: s.title || "Vélo", blocs, sessionId: s.id, texteCourt: null, test: s.test === "rampe" || s.test === "lsct" ? s.test : null })}>Go</Bouton>
                   </div>
                   {blocs.length > 0 && profilDe(blocs, ftp, 40)}
+                  {auj && s.id !== duJour?.id && s.status !== "valide" && !s.test && blocs.length > 0 && <VerdictReserve blocs={blocs} ftp={ftp} profil={profil} adapte={aMaReserve} />}
                   {!blocs.length && traduction !== s.id && (
                     <button type="button" onClick={() => { setCible({ id: s.id, titre: s.title || "Vélo" }); setTexte(""); setOnglet("main"); }}
                       className="rounded-full bg-amber-100 px-3 py-1.5 text-[13px] font-black text-amber-800 hover:bg-amber-200">✏️ Écrire ses étapes</button>
@@ -1106,6 +1120,7 @@ function HomeTrainer() {
               </div>
             )}
             <Editeur texte={texte} setTexte={setTexte} ftp={ftp} />
+            {lecture.blocs.length > 0 && <VerdictReserve blocs={lecture.blocs} ftp={ftp} profil={profil} adapte={aMaReserve} />}
             {lecture.blocs.length > 0 && <Bouton large desactive={!pret} icone={mdiPlay} onClick={() => demarrer({ titre: cible?.titre ?? "Séance maison", blocs: lecture.blocs, sessionId: cible?.id ?? null, texteCourt: versCourt(lecture.blocs) })}>C&apos;est parti</Bouton>}
           </div>
         )}

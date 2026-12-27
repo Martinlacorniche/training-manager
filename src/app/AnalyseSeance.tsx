@@ -423,7 +423,7 @@ export function AnalyseHaut({ sess, s, coach, onType }: { sess: Seance; s: Courb
           <ChoixCourbe courbes={courbes} />
         </section>
       )}
-      {velo && s?.t && s.watts?.some((w) => w > 0) && <BilanReserve userId={sess.user_id} ftp={ftp} t={s.t} watts={s.watts} coach={coach} />}
+      {velo && s?.t && s.watts?.some((w) => w > 0) && <BilanReserve sessionId={sess.id} userId={sess.user_id} ftp={ftp} t={s.t} watts={s.watts} coach={coach} />}
       {zones && <ZonesCoeur zones={zones} coach={coach} />}
       {!force && chiffres.length > 0 && <Chiffres liste={chiffres} titre="Tous les chiffres" />}
     </div>

@@ -1,3 +1,4 @@
+// Copie de App-Coach/lib/ht/reserve.ts — garder les deux identiques.
 // ─────────────────────────────────────────────────────────────────────────
 // La réserve rejouée sur une sortie (27/12/2026) : UNE règle pour le
 // home-trainer (moteur.ts), le compteur Garmin (compteur-garmin/commun/Reserve.mc)
@@ -129,6 +130,15 @@ export function phraseBilan(b: { mini: number; vidages: number }): string {
   if (b.vidages === 1) return `Tu as vidé ta réserve une fois. Au plus bas : ${pct} %.`;
   if (b.mini < 0.6) return `Tu as bien puisé dans ta réserve. Au plus bas : ${pct} %.`;
   return `Tu as à peine touché à ta réserve. Au plus bas : ${pct} %.`;
+}
+
+/** La chaleur baisse la puissance qu'on tient (cp), pas la réserve : −5 % à 35 °C contre 22 °C (Kuo 2026, 12 cyclistes),
+ *  soit 0,4 % par degré d'indice chaleur au-dessus de 13 ; l'habitude de la chaleur en efface 70 % (Racinais 2015).
+ *  Dehors seulement. La taille de la réserve reste calée sans cette correction. */
+export function facteurChaleur(wbgt: number | null | undefined, acclimatation: number | null | undefined): number {
+  if (wbgt == null || !Number.isFinite(Number(wbgt))) return 1;
+  const a = Math.min(1, Math.max(0, Number(acclimatation) || 0));
+  return 1 - Math.min(0.08, 0.004 * Math.max(0, Number(wbgt) - 13) * (1 - 0.7 * a));
 }
 
 /** Une puissance critique croyable face à la FTP (sinon, ni conseil ni mode « à ta réserve »). */
